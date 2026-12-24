@@ -2,7 +2,11 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { ElfSyncEngine, type EngineOptions } from '../../packages/engine/src/engine';
+import {
+  ElfSyncEngine,
+  type EngineOptions,
+  type EngineTestHooks,
+} from '../../packages/engine/src/engine';
 import { FakeDriveAdapter } from '../../packages/engine/src/storage/fake-drive';
 
 export const FAST_KDF = { opsLimit: 1, memLimitBytes: 16 * 1024 * 1024 };
@@ -50,6 +54,7 @@ export interface HarnessOptions {
   clock?: Clock;
   setup?: boolean;
   storageCapabilities?: { move: boolean; changes: boolean };
+  testHooks?: EngineTestHooks;
   engineOptions?: Partial<EngineOptions>;
 }
 
@@ -79,6 +84,7 @@ export async function createEngineHarness(options: HarnessOptions = {}): Promise
     queueTickMs: 15,
     autoStartTimers: options.autoStartTimers ?? true,
     kdfOverrides: FAST_KDF,
+    testHooks: options.testHooks,
     ...options.engineOptions,
   });
   await engine.init();

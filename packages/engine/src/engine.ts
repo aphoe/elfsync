@@ -911,9 +911,17 @@ export class ElfSyncEngine extends EventEmitter {
   async resumeItem(itemId: string): Promise<void> {
     this.requireUnlocked();
     const item = this.getItemOrThrow(itemId);
+    const previousReason = this.state.itemPauseReasons[itemId];
     delete this.state.itemPauseReasons[itemId];
     delete this.state.itemErrors[itemId];
     this.state.damageEvents[itemId] = [];
+    if (previousReason === 'mass_change') {
+      // The user reviewed the mass change and chose to continue; allow this
+      // pass to upload the waited changes without immediately pausing again.
+      this.state.suppressMassDamageUntil = new Date(
+        this.now().getTime() + this.state.settings.massDamageWindowMinutes * 60 * 1000,
+      ).toISOString();
+    }
     await this.persist();
     await this.startWatcherForItem(item);
     await this.reconcileItem(itemId);
@@ -1056,7 +1064,21 @@ export class ElfSyncEngine extends EventEmitter {
     if (!item || !item.active) return;
     const pauseReason = this.state.itemPauseReasons[itemId];
     if (pauseReason) return;
-    await this.ingestRelativePath(item, normalizeRelativePath(relativePath), { fromWatcher: true });
+    const normalized = normalizeRelativePath(relativePath);
+    const retryKey = `${itemId}\0${normalized}`;
+    const retryBefore = this.ingestRetries.get(retryKey);
+    await this.ingestRelativePath(item, normalized, { fromWatcher: true });
+    const retryAfter = this.ingestRetries.get(retryKey);
+    if (retryBefore && retryAfter === retryBefore) {
+      // The retry succeeded this time.
+      clearTimeout(retryAfter.timer);
+      this.ingestRetries.delete(retryKey);
+      if (this.state.itemErrors[itemId]?.includes('locked')) {
+        delete this.state.itemErrors[itemId];
+        await this.persist();
+      }
+    }
+    if (this.autoStartTimers) void this.processQueue().catch(() => undefined);
   }
 
   private async scanFolder(
@@ -1409,13 +1431,13 @@ export class ElfSyncEngine extends EventEmitter {
       });
       this.ingestRetries.delete(key);
       await this.persist();
-      // Keep trying slowly at the maximum backoff.
+      // Keep trying slowly at the maximum backoff; attempts stay recorded so a
+      // still-locked file keeps showing the error rather than resetting.
       const timer = setTimeout(() => {
-        this.ingestRetries.delete(key);
         void this.handleWatcherFile(item.id, relativePath).catch(() => undefined);
       }, this.retryMaxMs * 4);
       timer.unref?.();
-      this.ingestRetries.set(key, { attempts: maxAttempts, timer });
+      this.ingestRetries.set(key, { attempts: maxAttempts + 1, timer, lastError: message });
       return;
     }
     const delay = Math.min(this.retryMaxMs * 2, this.retryBaseMs * 2 ** attempts);
@@ -1424,7 +1446,6 @@ export class ElfSyncEngine extends EventEmitter {
       relativePath,
     });
     const timer = setTimeout(() => {
-      this.ingestRetries.delete(key);
       void this.handleWatcherFile(item.id, relativePath).catch(() => undefined);
     }, delay);
     timer.unref?.();
