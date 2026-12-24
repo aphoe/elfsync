@@ -31,7 +31,18 @@ try {
       ELS_TEST_DIALOG_QUEUE: queueFile,
     },
   });
-  const page = await app.firstWindow();
+  let page;
+  const deadline = Date.now() + 20000;
+  while (Date.now() < deadline) {
+    page = app.windows().find((candidate) => {
+      if (candidate.isClosed()) return false;
+      const url = candidate.url();
+      return url.startsWith('file:') && url.includes('index.html');
+    });
+    if (page) break;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  if (!page) throw new Error('The ElfSync main window did not open');
   await page.waitForSelector('[data-testid="setup-welcome"]', { timeout: 20000 });
   const title = await page.title();
   const hasBrand = await page.locator('.brand-mark').first().isVisible();

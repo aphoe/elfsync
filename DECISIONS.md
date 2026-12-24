@@ -223,7 +223,7 @@ process applies startup/tray/safeStorage side effects.
 - Tests use explicit env-gated/option-gated hooks: `ELS_TEST_MODE=1` switches
   to the fake Drive and deterministic dialogs; `ELS_FAKE_DRIVE_DIR`,
   `ELS_PROFILE_DIR`, `ELS_USER_DATA`, `ELS_TEST_DIALOG_QUEUE`,
-  `ELS_TEST_KDF_FAST`, `ELS_QUIET_MS` support E2E. Engine test hooks
+  `ELS_TEST_KDF_FAST`, `ELS_QUIET_MS`, `ELS_TEST_SPLASH_MS` support E2E. Engine test hooks
   (`onStage`, `beforeQueueWrite`, `beforeReadFile`) only exist when passed by
   tests. None expose real user data or weaken production checks.
 - `npm run test:drive` exits 2 with "Needs owner" instructions when
@@ -252,3 +252,20 @@ process applies startup/tray/safeStorage side effects.
   has unit coverage through unlock flows.
 - Large files are encrypted/decrypted in memory (up to the selected 100 MB
   ceiling); streaming is a possible future improvement.
+
+## D14 — Startup splash screen
+
+- SPEC is silent on a splash screen, so the desktop app shows a small frameless
+  `440×320` splash window immediately on first launch and closes it right before
+  revealing the main window. It is created only on the startup path, never when
+  reopening from the tray or a second instance.
+- The splash is a self-contained data-URL page with `default-src 'none'` CSP,
+  no scripts, no preload, context isolation on and sandbox on. The logo is
+  inlined from `assets/images/favicon.png`; brand text is HTML-escaped.
+- To avoid a quick flash, the splash stays up for at least 700 ms in production.
+  A 20-second safety timer and main-window load-failure handler close it so a
+  startup problem can never leave only the splash visible. Under
+  `ELS_TEST_MODE=1`, `ELS_TEST_SPLASH_MS` controls the minimum duration for the
+  E2E test; production ignores that variable.
+- E2E and packaged smoke helpers wait for the `index.html` window rather than
+  the first window, because the splash window loads before the main window.

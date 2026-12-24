@@ -24,6 +24,23 @@ async function queueDialogPath(queueFile: string, value: string): Promise<void> 
   await writeFile(queueFile, JSON.stringify([value]), 'utf8');
 }
 
+async function waitForMainPage(electronApp: ElectronApplication): Promise<Page> {
+  const deadline = Date.now() + 30_000;
+  while (Date.now() < deadline) {
+    const main = electronApp.windows().find((candidate) => {
+      if (candidate.isClosed()) return false;
+      const url = candidate.url();
+      return url.startsWith('file:') && url.includes('index.html');
+    });
+    if (main) {
+      await main.waitForLoadState('domcontentloaded');
+      return main;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  throw new Error('The ElfSync main window did not open');
+}
+
 async function launch(context: Omit<E2EContext, 'electronApp' | 'page'>): Promise<E2EContext> {
   const electronApp = await electron.launch({
     args: [path.resolve('.')],
@@ -40,8 +57,7 @@ async function launch(context: Omit<E2EContext, 'electronApp' | 'page'>): Promis
       ELS_TEST_DIALOG_QUEUE: context.queueFile,
     },
   });
-  const page = await electronApp.firstWindow();
-  await page.waitForLoadState('domcontentloaded');
+  const page = await waitForMainPage(electronApp);
   return { ...context, electronApp, page };
 }
 
@@ -73,6 +89,60 @@ async function finishNewBackupSetup(
     timeout: 15_000,
   });
 }
+
+test('shows a splash screen on launch and then reveals the main window', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'elfsync-e2e-splash-'));
+  const context = {
+    root,
+    workspace: path.join(root, 'workspace'),
+    folder: path.join(root, 'workspace', 'docs'),
+    fakeDriveDir: path.join(root, 'fake-drive'),
+    profileDir: path.join(root, 'profile'),
+    userDataDir: path.join(root, 'user-data'),
+    queueFile: path.join(root, 'dialog-queue.json'),
+  };
+  let electronApp: ElectronApplication | null = null;
+  const launchSplash = async (): Promise<ElectronApplication> =>
+    electron.launch({
+      args: [path.resolve('.')],
+      cwd: process.cwd(),
+      env: {
+        ...process.env,
+        ELS_TEST_MODE: '1',
+        ELS_USER_DATA: context.userDataDir,
+        ELS_PROFILE_DIR: context.profileDir,
+        ELS_FAKE_DRIVE_DIR: context.fakeDriveDir,
+        ELS_DEVICE_NAME: 'E2E-SPLASH',
+        ELS_TEST_KDF_FAST: '1',
+        ELS_TEST_DIALOG_QUEUE: context.queueFile,
+        ELS_TEST_SPLASH_MS: '8000',
+      },
+    });
+  try {
+    electronApp = await launchSplash();
+    let splash: Page | undefined;
+    await expect
+      .poll(() => {
+        splash = electronApp!.windows().find(
+          (candidate) => !candidate.isClosed() && candidate.url().startsWith('data:text/html'),
+        );
+        return Boolean(splash);
+      }, { timeout: 15_000 })
+      .toBe(true);
+    await splash!.waitForSelector('[data-testid="splash-screen"]', { timeout: 5_000 });
+    await expect(splash!.getByTestId('splash-screen')).toContainText('ElfSync');
+    await expect(splash!.getByTestId('splash-screen')).toContainText('Your files, quietly kept.');
+    await splash!.screenshot({
+      path: path.join(process.cwd(), 'test-results', 'screenshots', 'shot-splash.png'),
+    });
+    const mainPage = await waitForMainPage(electronApp);
+    await expect(mainPage.getByTestId('setup-welcome')).toBeVisible({ timeout: 15_000 });
+    await expect.poll(() => splash?.isClosed() ?? true, { timeout: 15_000 }).toBe(true);
+  } finally {
+    if (electronApp) await electronApp.close().catch(() => undefined);
+    await rm(root, { recursive: true, force: true, maxRetries: 8, retryDelay: 80 }).catch(() => undefined);
+  }
+});
 
 test('remembers the vault key securely and asks for the password when configured to', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'elfsync-e2e-lock-'));

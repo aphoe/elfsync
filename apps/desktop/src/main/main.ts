@@ -21,6 +21,7 @@ import type {
   AuthStatus,
 } from '../shared/api';
 import { computeTrayState } from '../shared/status';
+import { SPLASH_HEIGHT, SPLASH_WIDTH, buildSplashHtml, resolveSplashMinMs } from './splash';
 
 // ---------------------------------------------------------------------------
 // Test / profile paths (set before app ready where needed)
@@ -172,6 +173,10 @@ let secureStore: SecureStore;
 // ---------------------------------------------------------------------------
 
 let mainWindow: BrowserWindow | null = null;
+let splashWindow: BrowserWindow | null = null;
+let splashShownAt = 0;
+let splashCloseTimer: ReturnType<typeof setTimeout> | null = null;
+let splashSafetyTimer: ReturnType<typeof setTimeout> | null = null;
 let tray: Tray | null = null;
 let trayStatus = '';
 let engineProcess: UtilityProcess | null = null;
@@ -706,8 +711,116 @@ function showOsNotification(notification: NotifyEvent): void {
 // Window
 // ---------------------------------------------------------------------------
 
+function clearSplashTimers(): void {
+  if (splashCloseTimer) {
+    clearTimeout(splashCloseTimer);
+    splashCloseTimer = null;
+  }
+  if (splashSafetyTimer) {
+    clearTimeout(splashSafetyTimer);
+    splashSafetyTimer = null;
+  }
+}
+
+function closeSplash(): void {
+  clearSplashTimers();
+  const splash = splashWindow;
+  splashWindow = null;
+  if (splash && !splash.isDestroyed()) {
+    splash.destroy();
+  }
+}
+
+function createSplashWindow(): void {
+  if (splashWindow || mainWindow) return;
+  try {
+    const logo = nativeImage.createFromPath(resourcePath('assets/images/favicon.png'));
+    const logoDataUrl = logo.isEmpty() ? '' : logo.toDataURL();
+    const splash = new BrowserWindow({
+      width: SPLASH_WIDTH,
+      height: SPLASH_HEIGHT,
+      useContentSize: true,
+      frame: false,
+      resizable: false,
+      minimizable: false,
+      maximizable: false,
+      fullscreenable: false,
+      movable: false,
+      skipTaskbar: true,
+      alwaysOnTop: true,
+      show: false,
+      center: true,
+      backgroundColor: '#EFF9F8',
+      title: APP_NAME,
+      icon: resourcePath('build/icon.ico'),
+      webPreferences: {
+        contextIsolation: true,
+        sandbox: true,
+        nodeIntegration: false,
+        spellcheck: false,
+        webSecurity: true,
+        devTools: false,
+      },
+    });
+    splash.setMenuBarVisibility(false);
+    splash.once('ready-to-show', () => {
+      if (!splash.isDestroyed() && splashWindow === splash) splash.show();
+    });
+    splash.on('closed', () => {
+      if (splashWindow === splash) splashWindow = null;
+    });
+    splashWindow = splash;
+    splashShownAt = Date.now();
+    const html = buildSplashHtml({ appName: APP_NAME, tagline: APP_TAGLINE, logoDataUrl });
+    void splash
+      .loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`)
+      .catch(() => undefined);
+    splashSafetyTimer = setTimeout(() => {
+      splashSafetyTimer = null;
+      if (splashWindow === splash) {
+        closeSplash();
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          if (mainWindow.isMinimized()) mainWindow.restore();
+          mainWindow.show();
+        }
+      }
+    }, 20_000);
+  } catch {
+    splashWindow = null;
+  }
+}
+
+function showMainAfterSplash(): void {
+  closeSplash();
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+  }
+}
+
+function revealMainWindow(): void {
+  if (!splashWindow || splashWindow.isDestroyed()) {
+    showMainAfterSplash();
+    return;
+  }
+  const elapsed = Date.now() - splashShownAt;
+  const minimum = resolveSplashMinMs(process.env);
+  const remaining = Math.max(0, minimum - elapsed);
+  if (remaining === 0) {
+    showMainAfterSplash();
+    return;
+  }
+  if (splashCloseTimer) clearTimeout(splashCloseTimer);
+  splashCloseTimer = setTimeout(() => {
+    splashCloseTimer = null;
+    showMainAfterSplash();
+  }, remaining);
+}
+
 function showMainWindow(): void {
   if (mainWindow && !mainWindow.isDestroyed()) {
+    closeSplash();
     if (mainWindow.isMinimized()) mainWindow.restore();
     mainWindow.show();
     mainWindow.focus();
@@ -733,7 +846,10 @@ function showMainWindow(): void {
   });
   mainWindow.setMenuBarVisibility(false);
   mainWindow.once('ready-to-show', () => {
-    mainWindow?.show();
+    revealMainWindow();
+  });
+  mainWindow.webContents.on('did-fail-load', (_event, _code, _description, _url, isMainFrame) => {
+    if (isMainFrame) showMainAfterSplash();
   });
   mainWindow.on('close', (event) => {
     if (isQuitting) return;
@@ -754,6 +870,7 @@ function showMainWindow(): void {
   });
   mainWindow.on('closed', () => {
     mainWindow = null;
+    closeSplash();
   });
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith(SOURCE_URL)) void shell.openExternal(url);
@@ -973,6 +1090,7 @@ if (!gotLock) {
   });
 
   app.whenReady().then(async () => {
+    createSplashWindow();
     secureStore = new SecureStore(path.join(app.getPath('userData'), 'secure'));
     await mkdir(PROFILE_DIR, { recursive: true }).catch(() => undefined);
     await setupGoogleOAuth();

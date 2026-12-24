@@ -14,7 +14,7 @@ listed under **Needs owner** with exact steps.
 | 1 | Prove the foundations: Google sign-in, `drive.file` storage, vault format, one encrypted file uploaded and restored | **Passed** (real Google owner checks below) | `tests/unit/crypto.test.ts` (11 tests incl. published XChaCha20-Poly1305 vector, Argon2id defaults, tamper/swap rejection, recovery key, password change); `tests/unit/fake-drive.test.ts` (19 tests incl. shared adapter contract, faults); `tests/unit/engine-foundations.test.ts` (encrypted upload with no plaintext under the fake Drive root; password restore; recovery-key restore; wrong password writes nothing); `tests/unit/google-oauth.test.ts` (5 tests: PKCE S256, loopback `127.0.0.1` redirect, `drive.file` only scope, refresh, revoke, state mismatch, Google error mapping); real `GoogleDriveAdapter` + shared contract in `tests/drive/drive.test.ts`; `npm run test:drive` prints "Needs owner" and exits 2 when `google-client.json` is absent. |
 | 2 | Backup engine: watcher, queue, comparisons, versions, deletions and ignore rules | **Passed** | `tests/unit/engine-backup.test.ts` (19 tests: 100 KB watcher edit in 2.6 s; 2 s quiet period; hash dedupe; offline queue and reconnect; edits while closed; no duplicate offline jobs; default/custom ignore rules and never reading `.gitignore`; 11th version removes only the oldest; 10-minute grouping; day 89/day 90 deletion; missing root deletes nothing; mass-damage pause/resume; locked-file retries and error; local disk full; Drive full; lost access; trash recovery; rebuild from local; 24-hour stale notification); `tests/unit/engine-crash.test.ts` (4 hard-kill stages); `tests/unit/engine-security.test.ts` (3 tests incl. password change and vault key replacement). |
 | 3 | Restore: browse, download, quick restore, path mapping, recovery key and the decryption tool | **Passed** | `tests/unit/engine-restore.test.ts` (7 tests: empty/non-English/long-path/read-only hashes identical; conflict ask/skip/keep-both/replace; username/drive mapping; altered object refused + previous offered; swapped object refused; old-version rollback creates a new current version; README/activity contain no secrets); `tests/unit/decrypt.test.ts` (3 tests: one downloaded file + `vault.json` with password/recovery/tamper; whole exported folder list/restore/deleted/old/tamper fallback; standalone CLI single file + whole folder); `tests/unit/engine-foundations.test.ts` (mapped quick restore, deleted file chosen individually). |
-| 4 | Desktop app: setup, main window, tray, settings and notifications | **Passed** | `tests/e2e/app.spec.ts` (2 Playwright Electron tests): setup wizard sign-in → folder confirm → password → recovery key save/retype → first folder → Files backed up; Restore tab download; Sync conflict + merge view; Settings save; remembered vault key in `safeStorage`, ask-every-time clearing it, lock screen wrong/correct password. `tests/unit/tray-status.test.ts` (5 tests: idle/working/paused/attention/not configured/locked). Packaged app smoke launch in `verify` (brand + decrypt tool present); `release/ElfSync-Setup-1.0.0.exe` built. Screenshots saved during E2E in `test-results/screenshots/`. |
+| 4 | Desktop app: setup, main window, tray, settings and notifications | **Passed** | `tests/e2e/app.spec.ts` (3 Playwright Electron tests): frameless startup splash shows while loading and closes when the main window opens (screenshot `test-results/screenshots/shot-splash.png`); setup wizard sign-in → folder confirm → password → recovery key save/retype → first folder → Files backed up; Restore tab download; Sync conflict + merge view; Settings save; remembered vault key in `safeStorage`, ask-every-time clearing it, lock screen wrong/correct password. `tests/unit/splash.test.ts` (4 tests: self-contained/escaped splash HTML, production minimum display time, test-only delay env gating). `tests/unit/tray-status.test.ts` (5 tests: idle/working/paused/attention/not configured/locked). Packaged app smoke launch in `verify` (brand + decrypt tool present); `release/ElfSync-Setup-1.0.0.exe` built. Screenshots saved during E2E in `test-results/screenshots/`. |
 | 5 | First public release foundation (publishing and signing skipped by the brief) | **Passed for buildable foundation** (publishing/signing owner steps below) | Unsigned NSIS installer built as `release/ElfSync-Setup-1.0.0.exe` (103,832,153 bytes); `electron-updater` included but gated off unless packaged and `ELS_ENABLE_UPDATES=1`; AGPL-3.0-only `LICENSE`, `NOTICE`, source link in setup/Settings/Lock; `README.md`, `FORMAT.md`, `DECISIONS.md`; decrypt tool packaged in `resources/decrypt-tool/elfsync-decrypt.cmd` (help output verified). Publishing/signing deliberately not done. |
 | 6 | Sync mode: linked computers, automatic merge, merge view and conflict copies | **Passed** | `tests/unit/engine-sync.test.ts` (7 tests: link second computer + 80 ms poll timer auto-receives change; offline different-line edits auto-merge with both originals and parent/base fields; same-line edits stay untouched locally, open merge view, resolve on both computers; identical edits auto-close; binary conflict keeps both names/contents with `budget (conflict from PC-X YYYY-MM-DD).bin`; edit-vs-delete conflict keeps edited file and resolves; link compares existing files, asks first, overwrite changes nothing before asking, keep-both preserves local copy); Playwright E2E runs a real second engine computer and resolves a conflict through the merge view in the Electron window. |
 
@@ -102,50 +102,46 @@ These are the only items that cannot be completed from this environment.
 
 ## Final verify
 
-Ran `npm run verify` on 2026-12-24 from `D:\laragon\www\elfsync\elfsync_app` after the final code/test changes. Command exited **0**. Raw full log is in `verify-output.txt` (local, gitignored).
+Ran `npm run verify` on 2026-12-24 from `D:\laragon\www\elfsync\elfsync_app` after adding the startup splash screen and its tests. Command exited **0**.
 
 ```text
-> elfsync@1.0.0 verify
-> node scripts/verify.mjs
-
 [verify] 1/7 TypeScript type checks
-[verify] PASSED 1/7 TypeScript type checks (8.3s)
+[verify] PASSED 1/7 TypeScript type checks (6.1s)
 
 [verify] 2/7 ESLint
-[verify] PASSED 2/7 ESLint (5.0s)
+[verify] PASSED 2/7 ESLint (4.1s)
 
 [verify] 3/7 Unit and integration tests against the fake Drive
- Test Files  12 passed (12)
-      Tests  94 passed (94)
-[verify] PASSED 3/7 Unit and integration tests against the fake Drive (35.9s)
+ Test Files  13 passed (13)
+      Tests  98 passed (98)
+[verify] PASSED 3/7 Unit and integration tests against the fake Drive (28.6s)
 
 [verify] 4/7 Build main, preload, engine host, renderer and decryption CLI
-[verify] PASSED 4/7 Build main, preload, engine host, renderer and decryption CLI (14.5s)
+[verify] PASSED 4/7 Build main, preload, engine host, renderer and decryption CLI (7.6s)
 
 [verify] 5/7 Electron E2E with Playwright (setup, backup, restore, conflict, settings)
-  ok 1 tests\e2e\app.spec.ts:77:1 › remembers the vault key securely and asks for the password when configured to (13.9s)
-  ok 2 tests\e2e\app.spec.ts:135:1 › ElfSync Electron app: setup, backup, restore, Sync conflict merge view and settings (20.0s)
-  2 passed (35.3s)
-[verify] PASSED 5/7 Electron E2E with Playwright (setup, backup, restore, conflict, settings) (46.8s)
+  ok 1 tests\e2e\app.spec.ts:93:1 › shows a splash screen on launch and then reveals the main window (9.5s)
+  ok 2 tests\e2e\app.spec.ts:147:1 › remembers the vault key securely and asks for the password when configured to (13.7s)
+  ok 3 tests\e2e\app.spec.ts:205:1 › ElfSync Electron app: setup, backup, restore, Sync conflict merge view and settings (18.8s)
+  3 passed (43.5s)
+[verify] PASSED 5/7 Electron E2E with Playwright (setup, backup, restore, conflict, settings) (53.1s)
 
 [verify] 6/7 Windows NSIS installer build (unsigned)
-  • building        target=nsis file=release\ElfSync-Setup-1.0.0.exe archs=x64 oneClick=false perMachine=false
-  • no code signing certificate configured, signing is skipped  path=release\ElfSync-Setup-1.0.0.exe
-[verify] PASSED 6/7 Windows NSIS installer build (unsigned) (111.7s)
+[verify] PASSED 6/7 Windows NSIS installer build (unsigned) (97.2s)
 
 [verify] 7/7 Packaged application smoke launch
 packaged smoke OK: ElfSync — Your files, quietly kept. brand=true decryptTool=true
-[verify] PASSED 7/7 Packaged application smoke launch (26.8s)
+[verify] PASSED 7/7 Packaged application smoke launch (29.6s)
 
 [verify] ALL CHECKS PASSED
-  ✓ 1/7 TypeScript type checks (8.3s)
-  ✓ 2/7 ESLint (5.0s)
-  ✓ 3/7 Unit and integration tests against the fake Drive (35.9s)
-  ✓ 4/7 Build main, preload, engine host, renderer and decryption CLI (14.5s)
-  ✓ 5/7 Electron E2E with Playwright (setup, backup, restore, conflict, settings) (46.8s)
-  ✓ 6/7 Windows NSIS installer build (unsigned) (111.7s)
-  ✓ 7/7 Packaged application smoke launch (26.8s)
-[verify] Total 249.1s
+  ✓ 1/7 TypeScript type checks (6.1s)
+  ✓ 2/7 ESLint (4.1s)
+  ✓ 3/7 Unit and integration tests against the fake Drive (28.6s)
+  ✓ 4/7 Build main, preload, engine host, renderer and decryption CLI (7.6s)
+  ✓ 5/7 Electron E2E with Playwright (setup, backup, restore, conflict, settings) (53.1s)
+  ✓ 6/7 Windows NSIS installer build (unsigned) (97.2s)
+  ✓ 7/7 Packaged application smoke launch (29.6s)
+[verify] Total 226.4s
 ```
 
 Not tested in this build (and therefore not claimed as passed): real Google
