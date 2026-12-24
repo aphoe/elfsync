@@ -108,6 +108,7 @@ import type {
   LinkSyncResult,
   LinkableSyncItem,
   NotifyEvent,
+  ProcessingFileView,
   ProfileState,
   RemoteOp,
   RestoreBrowseEntry,
@@ -4211,6 +4212,53 @@ export class ElfSyncEngine extends EventEmitter {
     return this.getSnapshot();
   }
 
+  private getProcessingFiles(): ProcessingFileView[] {
+    const files: ProcessingFileView[] = [];
+    const seen = new Set<string>();
+    for (const job of this.state.uploadQueue) {
+      if (job.kind !== 'upsert-version' || !job.version) continue;
+      const file = this.state.files.find((entry) => entry.id === job.version!.fileId);
+      const relativePath = job.newFile?.relativePath ?? file?.relativePath;
+      if (!relativePath) continue;
+      const key = `${job.itemId}\0${relativePath}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const item = this.state.items.find((entry) => entry.id === job.itemId);
+      const waiting =
+        job.lastErrorKind === 'offline' ||
+        job.lastErrorKind === 'rate_limited' ||
+        job.lastErrorKind === 'unauthorized';
+      const deleting = Boolean(job.version.deleted);
+      const progress = deleting
+        ? job.stage === 'queued'
+          ? 0.2
+          : job.stage === 'content-uploaded'
+            ? 0.7
+            : 0.9
+        : job.stage === 'queued'
+          ? 0.15
+          : job.stage === 'content-uploaded'
+            ? 0.65
+            : 0.9;
+      files.push({
+        itemId: job.itemId,
+        itemName: item?.name ?? 'Item',
+        relativePath,
+        progress,
+        stage:
+          job.stage === 'queued'
+            ? 'queued'
+            : job.stage === 'content-uploaded'
+              ? 'uploaded'
+              : 'saving',
+        waiting,
+        deleting,
+      });
+      if (files.length >= 30) break;
+    }
+    return files;
+  }
+
   getSnapshot(): EngineSnapshot {
     const configured = this.isConfigured();
     const vault = this.state?.vault?.document;
@@ -4236,6 +4284,7 @@ export class ElfSyncEngine extends EventEmitter {
       settings: this.getSettings(),
       pausedGlobal: this.state.pausedGlobal,
       queueCount: this.state.uploadQueue.length,
+      processingFiles: this.getProcessingFiles(),
       issues: { ...this.state.issues },
       rootStatus: this.rootStatus,
       lastBackupAt: this.state.lastBackupAt,

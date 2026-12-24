@@ -35,10 +35,10 @@ describe('splash screen', () => {
     expect(html).not.toContain('<Elf & "Sync">');
   });
 
-  it('keeps the minimum display time long enough to avoid a flash in production', () => {
-    expect(DEFAULT_SPLASH_MIN_MS).toBeGreaterThanOrEqual(300);
-    expect(resolveSplashMinMs({})).toBe(DEFAULT_SPLASH_MIN_MS);
-    expect(resolveSplashMinMs({ ELS_TEST_SPLASH_MS: '5000' })).toBe(DEFAULT_SPLASH_MIN_MS);
+  it('keeps the splash on screen for at least 4 seconds in production', () => {
+    expect(DEFAULT_SPLASH_MIN_MS).toBe(4000);
+    expect(resolveSplashMinMs({})).toBe(4000);
+    expect(resolveSplashMinMs({ ELS_TEST_SPLASH_MS: '5000' })).toBe(4000);
   });
 
   it('only honours the test splash delay inside explicit test mode', () => {

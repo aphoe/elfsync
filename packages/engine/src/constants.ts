@@ -3,7 +3,7 @@ import type { Settings } from './types';
 export const APP_NAME = 'ElfSync';
 export const APP_TAGLINE = 'Your files, quietly kept.';
 export const DEFAULT_ROOT_NAME = 'ElfSync';
-export const SOURCE_URL = 'https://github.com/Afolabi-Legunsen/ElfSync';
+export const SOURCE_URL = 'https://github.com/aphoe/elfsync';
 export const LICENSE_NAME = 'AGPL-3.0-only';
 export const FORMAT_VERSION = 1;
 

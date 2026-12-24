@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
+  TEST_PASSWORD,
   cleanupRoots,
   createEngineHarness,
   makeClock,
@@ -291,7 +292,7 @@ describe('milestone 3: restore rules, path mapping and integrity', () => {
     expect(readmeText).toMatch(/recovery key/i);
     const activity = JSON.stringify(harness.engine.getActivity());
     expect(activity).not.toContain('never-log-this-content');
-    expect(activity).not.toContain('correct horse battery staple');
+    expect(activity).not.toContain(TEST_PASSWORD);
     expect(activity).not.toContain(tempRoot);
     await harness.cleanup();
   });

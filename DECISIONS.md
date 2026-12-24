@@ -262,7 +262,7 @@ process applies startup/tray/safeStorage side effects.
 - The splash is a self-contained data-URL page with `default-src 'none'` CSP,
   no scripts, no preload, context isolation on and sandbox on. The logo is
   inlined from `assets/images/favicon.png`; brand text is HTML-escaped.
-- To avoid a quick flash, the splash stays up for at least 700 ms in production.
+- To avoid a quick flash, the splash stays up for at least 4 seconds in production.
   A 20-second safety timer and main-window load-failure handler close it so a
   startup problem can never leave only the splash visible. Under
   `ELS_TEST_MODE=1`, `ELS_TEST_SPLASH_MS` controls the minimum duration for the
@@ -300,3 +300,36 @@ process applies startup/tray/safeStorage side effects.
   override fallback, env fallback, vault client-ID attachment and build
   embedding/removal. Playwright E2E covers one-click backup/restore advance,
   optional folder change, plain copy and Settings reconnect.
+
+## D16 — Polish: branding, password strength, progress and radii
+
+- The public source link is `https://github.com/aphoe/elfsync` (`SOURCE_URL`
+  and `package.json`), used in the UI, docs, README backup instructions and
+  decryption CLI output.
+- The browser tab after Google sign-in shows a self-contained centred result
+  page using the app palette and `Segoe UI Variable` / `Segoe UI` typography.
+  Success, cancelled and error outcomes share the same page builder; brand
+  text is HTML-escaped and the page has no external resources.
+- Password rules are shared in `packages/engine/src/password-rules.ts` and
+  enforced by both engine `validatePassphrase` and the setup/settings UI:
+  minimum 12 characters, one capital letter, one number and one symbol
+  (spaces are not symbols). The setup password step lists live check
+  components, and confirmation mismatch validation becomes active after the
+  password field loses focus. Existing vaults still unlock with their old
+  passwords because rules apply only when creating or changing a password.
+- Engine snapshots now include `processingFiles` for queued upload jobs with
+  file path, stage (`queued`/`uploaded`/`saving`), approximate progress
+  (`0.15`/`0.65`/`0.9`), waiting-for-connection and deletion flags. Setup's
+  add step, Files and Item detail show named per-file progress bars; the list
+  is capped at 30 entries while `queueCount` keeps the full count. A test-only
+  `FakeDriveOptions.putDelayMs` (enabled in E2E through
+  `ELS_TEST_MODE=1` + `ELS_TEST_PUT_DELAY_MS`) makes progress deterministic
+  to observe without affecting production.
+- UI border radii are tightened globally to 2–5px: radius tokens are 4/5px,
+  cards 5px, controls 3–4px, pills 4px; circular dots/avatars/toggle thumbs
+  remain circles. Splash, printed recovery key and OAuth result page follow
+  the same tighter rounding.
+- Settings has an **Open About ElfSync** button that opens a modal showing the
+  brand mark, tagline, description, version, AGPL-3.0-only license and the
+  public GitHub source link (`github.com/aphoe/elfsync`). E2E checks the modal
+  opens, shows version/license/link, and closes.

@@ -5,6 +5,7 @@ import {
   GOOGLE_TOKEN_ENDPOINT,
   GoogleOAuth,
   GoogleOAuthError,
+  buildOAuthResultPage,
   createPkcePair,
   googleOAuthErrorToStorageError,
   parseGoogleClientConfig,
@@ -165,6 +166,29 @@ describe('Google OAuth for installed apps', () => {
       },
     });
     await expect(oauth.signIn()).rejects.toMatchObject({ code: 'state_mismatch' });
+  });
+
+  it('renders a centred ElfSync-branded result page for the browser sign-in tab', () => {
+    const success = buildOAuthResultPage(
+      'success',
+      'ElfSync is signed in',
+      'You can close this tab and return to ElfSync.',
+    );
+    expect(success).toContain('ElfSync is signed in');
+    expect(success).toContain('You can close this tab and return to ElfSync.');
+    expect(success).toContain('text-align: center');
+    expect(success).toContain('align-items: center');
+    expect(success).toContain('justify-content: center');
+    expect(success).toContain('#EFF9F8');
+    expect(success).toContain('#1C7573');
+    expect(success).toContain('#112F36');
+    expect(success).toContain("'Segoe UI Variable', 'Segoe UI'");
+    expect(success).toContain('data-testid="oauth-result-page"');
+
+    const failure = buildOAuthResultPage('error', '<Bad & "state">', "Don't continue");
+    expect(failure).toContain('&lt;Bad &amp; &quot;state&quot;&gt;');
+    expect(failure).toContain('Don&#39;t continue');
+    expect(failure).not.toContain('<Bad & "state">');
   });
 
   it('maps OAuth failures and Google Drive HTTP errors to common storage errors', () => {

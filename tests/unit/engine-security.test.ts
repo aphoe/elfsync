@@ -38,8 +38,8 @@ describe('password change, vault key replacement and restore check', () => {
     const fileStorageId = fileVersion.storageId;
     const oldVaultObjects = (await harness.drive.list()).filter((o) => o.path === 'vault.json');
 
-    await harness.engine.changePassword('a brand new passphrase');
-    expect(await harness.engine.verifyPassword('a brand new passphrase')).toBe(true);
+    await harness.engine.changePassword('A brand new passphrase 42!');
+    expect(await harness.engine.verifyPassword('A brand new passphrase 42!')).toBe(true);
     expect(await harness.engine.verifyPassword(TEST_PASSWORD)).toBe(false);
     const newVaultObjects = (await harness.drive.list()).filter((o) => o.path === 'vault.json');
     expect(newVaultObjects).toHaveLength(1);
@@ -60,7 +60,7 @@ describe('password change, vault key replacement and restore check', () => {
     await next.init();
     await next.loadVaultFromRemote();
     await expect(next.unlockWithPassword(TEST_PASSWORD)).rejects.toMatchObject({ code: 'wrong_password' });
-    await next.unlockWithPassword('a brand new passphrase');
+    await next.unlockWithPassword('A brand new passphrase 42!');
     const browse = await next.browseBackup();
     expect(browse).toHaveLength(1);
     const restored = await next.restore({
@@ -109,7 +109,7 @@ describe('password change, vault key replacement and restore check', () => {
     }));
     const oldContentIds = oldVersions.map((v) => v.storageId!).filter(Boolean);
 
-    const replaced = await harness.engine.replaceVaultKey('new password after leak');
+    const replaced = await harness.engine.replaceVaultKey('New password after leak 42!');
     expect(replaced.recoveryKey).not.toBe(created.recoveryKey);
     expect(replaced.recoveryKey.replace(/[^0-9A-F]/gi, '')).toHaveLength(64);
     const newVersions = harness.engine.getRawState().versions.map((v) => ({
@@ -135,7 +135,7 @@ describe('password change, vault key replacement and restore check', () => {
     for (const oldContent of oldContentIds) {
       await expect(harness.drive.get(oldContent)).rejects.toMatchObject({ kind: 'not_found' });
     }
-    expect(await harness.engine.verifyPassword('new password after leak')).toBe(true);
+    expect(await harness.engine.verifyPassword('New password after leak 42!')).toBe(true);
     expect(await harness.engine.verifyPassword(TEST_PASSWORD)).toBe(false);
     await harness.engine.shutdown();
 
@@ -153,7 +153,7 @@ describe('password change, vault key replacement and restore check', () => {
     await expect(fresh.unlockWithRecoveryKey(created.recoveryKey)).rejects.toMatchObject({
       code: 'invalid_recovery_key',
     });
-    await fresh.unlockWithPassword('new password after leak');
+    await fresh.unlockWithPassword('New password after leak 42!');
     const browse = await fresh.browseBackup();
     expect(browse).toHaveLength(1);
     expect(browse[0]!.versions).toHaveLength(2);

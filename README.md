@@ -36,10 +36,12 @@ recovery key) and gets the files back.
 - **Standalone offline decryption tool** — restore one downloaded `.enc` file
   with `vault.json`, or a whole downloaded backup folder, with no Google sign-in.
 - **Desktop app** — setup, Files, Item detail (preview, version history,
-  rollback, mode, ignore rules, stop protecting), Conflicts with side-by-side
-  merge view, Restore, Activity, Settings, system tray with status icons/menu,
-  Windows notifications, start with Windows, remembered password or ask every
-  time, and a built-but-disabled updater switch.
+  rollback, mode, ignore rules, stop protecting), per-file progress bars while
+  files are added or uploaded, Conflicts with side-by-side merge view, Restore,
+  Activity, Settings with an About ElfSync modal (version, license, source
+  link), system tray with status icons/menu, Windows notifications,
+  start with Windows, remembered password or ask every time, and a
+  built-but-disabled updater switch.
 - **Sync mode** — two or more computers linked to the same synced item,
   automatic merge of different-line text edits, merge view for same-line edits,
   identical-change auto-close, keep-both conflict copies for binary/missing-base
@@ -183,8 +185,9 @@ real Drive adapter, and deletes only the test folders it created. Without
    opens. ElfSync continues automatically when you return.
 3. Keep the default `ElfSync` Drive folder, or use **Change** on the password
    step to pick another name.
-4. Set an encryption password of at least 12 characters. The screen states that
-   nobody can reset it.
+4. Set an encryption password of at least 12 characters that includes a capital
+   letter, a number and a symbol. The screen shows live rule checks and states
+   that nobody can reset it.
 5. Save the recovery key as a file, print it, or both. The key is displayed as
    16 groups of 4 characters. Setup continues only after the last 6 characters
    are re-typed and the "I saved it" box is checked. Do not save the key inside a

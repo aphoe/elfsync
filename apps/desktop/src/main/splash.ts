@@ -1,6 +1,6 @@
 export const SPLASH_WIDTH = 440;
 export const SPLASH_HEIGHT = 320;
-export const DEFAULT_SPLASH_MIN_MS = 700;
+export const DEFAULT_SPLASH_MIN_MS = 4000;
 
 export interface SplashContent {
   appName: string;
@@ -74,7 +74,7 @@ export function buildSplashHtml(content: SplashContent): string {
       .mark {
         width: 92px;
         height: 92px;
-        border-radius: 28px;
+        border-radius: 5px;
         background: #ffffff;
         box-shadow: 0 18px 44px rgba(17, 47, 54, 0.14);
         display: flex;
@@ -91,7 +91,7 @@ export function buildSplashHtml(content: SplashContent): string {
         width: 160px;
         height: 4px;
         margin-top: 12px;
-        border-radius: 999px;
+        border-radius: 4px;
         background: rgba(28, 117, 115, 0.14);
         overflow: hidden;
       }
@@ -99,7 +99,7 @@ export function buildSplashHtml(content: SplashContent): string {
         display: block;
         width: 42%;
         height: 100%;
-        border-radius: 999px;
+        border-radius: 4px;
         background: linear-gradient(90deg, #1c7573, #70ddcd);
         animation: slide 1.4s ease-in-out infinite;
       }

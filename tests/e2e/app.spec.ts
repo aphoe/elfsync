@@ -5,7 +5,7 @@ import path from 'node:path';
 import { ElfSyncEngine } from '../../packages/engine/src/engine';
 import { FakeDriveAdapter } from '../../packages/engine/src/storage/fake-drive';
 
-const PASSWORD = 'correct horse battery staple';
+const PASSWORD = 'Correct horse battery 42!';
 const FAST_KDF = { opsLimit: 1, memLimitBytes: 16 * 1024 * 1024 };
 
 interface E2EContext {
@@ -41,7 +41,10 @@ async function waitForMainPage(electronApp: ElectronApplication): Promise<Page> 
   throw new Error('The ElfSync main window did not open');
 }
 
-async function launch(context: Omit<E2EContext, 'electronApp' | 'page'>): Promise<E2EContext> {
+async function launch(
+  context: Omit<E2EContext, 'electronApp' | 'page'>,
+  extraEnv: Record<string, string> = {},
+): Promise<E2EContext> {
   const electronApp = await electron.launch({
     args: [path.resolve('.')],
     cwd: process.cwd(),
@@ -55,6 +58,7 @@ async function launch(context: Omit<E2EContext, 'electronApp' | 'page'>): Promis
       ELS_QUIET_MS: '150',
       ELS_TEST_KDF_FAST: '1',
       ELS_TEST_DIALOG_QUEUE: context.queueFile,
+      ...extraEnv,
     },
   });
   const page = await waitForMainPage(electronApp);
@@ -188,6 +192,73 @@ test('restore mode connects with one click and advances straight to unlock', asy
   }
 });
 
+test('shows per-file progress bars while files are added and backed up', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'elfsync-e2e-progress-'));
+  const workspace = path.join(root, 'workspace');
+  const folder = path.join(workspace, 'docs');
+  await mkdir(folder, { recursive: true });
+  await writeFile(path.join(folder, 'notes.txt'), 'first version\n');
+  const context = {
+    root,
+    workspace,
+    folder,
+    fakeDriveDir: path.join(root, 'fake-drive'),
+    profileDir: path.join(root, 'profile'),
+    userDataDir: path.join(root, 'user-data'),
+    queueFile: path.join(root, 'dialog-queue.json'),
+  };
+  let app: E2EContext | null = null;
+  try {
+    await queueDialogPath(context.queueFile, folder);
+    app = await launch(context, { ELS_TEST_PUT_DELAY_MS: '500' });
+    const { page } = app;
+    await expect(page.getByTestId('setup-welcome')).toBeVisible();
+    await page.getByTestId('start-new-backup').click();
+    await page.getByTestId('sign-in-button').click();
+    await expect(page.getByTestId('password-step')).toBeVisible();
+    await page.getByTestId('password').fill(PASSWORD);
+    await page.getByTestId('password-confirm').fill(PASSWORD);
+    await page.getByTestId('create-vault').click();
+    await expect(page.getByTestId('recovery-step')).toBeVisible();
+    const key = (await page.getByTestId('recovery-key').innerText()).replace(/[^0-9A-F]/gi, '').toUpperCase();
+    await page.getByTestId('recovery-ack').check();
+    await page.getByTestId('recovery-suffix').fill(key.slice(-6));
+    await page.getByTestId('recovery-continue').click();
+    await expect(page.getByTestId('add-step')).toBeVisible();
+
+    await page.getByTestId('add-folder').click();
+    const setupProgress = page.getByTestId('processing-files');
+    await expect(setupProgress).toBeVisible({ timeout: 10_000 });
+    await expect(setupProgress).toContainText('notes.txt');
+    const progressBar = setupProgress.getByRole('progressbar');
+    await expect(progressBar).toBeVisible();
+    expect(Number(await progressBar.getAttribute('aria-valuenow'))).toBeGreaterThanOrEqual(15);
+    await setupProgress.screenshot({
+      path: path.join(process.cwd(), 'test-results', 'screenshots', 'shot-progress.png'),
+    });
+    await expect(page.getByTestId('add-step').getByText('docs', { exact: true })).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(setupProgress).toHaveCount(0, { timeout: 15_000 });
+    await page.getByTestId('finish-setup').click();
+    await expect(page.getByTestId('files-view')).toBeVisible();
+    await expect(page.locator('[data-testid="items-list"] .item-card').first()).toContainText('Backed up', {
+      timeout: 15_000,
+    });
+
+    // Later edits show the same per-file progress on the Files screen.
+    await writeFile(path.join(folder, 'notes.txt'), 'second version\n');
+    const fileProgress = page.getByTestId('processing-files');
+    await expect(fileProgress).toBeVisible({ timeout: 10_000 });
+    await expect(fileProgress).toContainText('notes.txt');
+    await expect(fileProgress.getByRole('progressbar')).toBeVisible();
+    await expect(fileProgress).toHaveCount(0, { timeout: 15_000 });
+  } finally {
+    if (app) await app.electronApp.close().catch(() => undefined);
+    await rm(root, { recursive: true, force: true, maxRetries: 8, retryDelay: 80 }).catch(() => undefined);
+  }
+});
+
 test('remembers the vault key securely and asks for the password when configured to', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'elfsync-e2e-lock-'));
   const workspace = path.join(root, 'workspace');
@@ -293,8 +364,24 @@ test('ElfSync Electron app: setup, backup, restore, Sync conflict merge view and
     await expect(page.getByTestId('folder-name')).toHaveValue('ElfSync');
     await page.getByTestId('folder-continue').click();
     await expect(page.getByTestId('password-step')).toBeVisible();
+    // Password rules are shown as checks and enforced before the vault can be created.
+    await page.getByTestId('password').fill('lowercase only 123!');
+    await expect(page.getByTestId('password-rule-length')).toHaveAttribute('data-met', 'true');
+    await expect(page.getByTestId('password-rule-capital')).toHaveAttribute('data-met', 'false');
+    await expect(page.getByTestId('password-rule-number')).toHaveAttribute('data-met', 'true');
+    await expect(page.getByTestId('password-rule-symbol')).toHaveAttribute('data-met', 'true');
+    await expect(page.getByTestId('password-rule-capital')).not.toHaveClass(/password-rule--met/);
     await page.getByTestId('password').fill(PASSWORD);
+    for (const rule of ['length', 'capital', 'number', 'symbol']) {
+      await expect(page.getByTestId(`password-rule-${rule}`)).toHaveAttribute('data-met', 'true');
+      await expect(page.getByTestId(`password-rule-${rule}`)).toHaveClass(/password-rule--met/);
+    }
+    // Confirmation validation activates once the password field loses focus.
+    await page.getByTestId('password-confirm').fill('Not matching 42!');
+    await expect(page.getByTestId('password-confirm-error')).toContainText('do not match');
+    await expect(page.getByTestId('create-vault')).toBeDisabled();
     await page.getByTestId('password-confirm').fill(PASSWORD);
+    await expect(page.getByTestId('password-confirm-error')).toHaveCount(0);
     await page.getByTestId('create-vault').click();
     await expect(page.getByTestId('recovery-step')).toBeVisible();
     const recoveryKeyText = (await page.getByTestId('recovery-key').innerText())
@@ -437,6 +524,15 @@ test('ElfSync Electron app: setup, backup, restore, Sync conflict merge view and
     await expect(page.getByTestId('settings-view')).not.toContainText('drive.file');
     await expect(page.getByTestId('settings-view')).not.toContainText('google-client.json');
     await page.getByTestId('settings-view').screenshot({ path: path.join(process.cwd(), 'test-results', 'screenshots', 'shot-settings.png') });
+    // About modal shows app identity, version, license and the source link.
+    await page.getByTestId('open-about').click();
+    await expect(page.getByTestId('about-modal')).toBeVisible();
+    await expect(page.getByTestId('about-version')).toHaveText(/^\d+\.\d+\.\d+/);
+    await expect(page.getByTestId('about-modal')).toContainText('AGPL-3.0-only');
+    await expect(page.getByTestId('about-source-link')).toContainText('github.com/aphoe/elfsync');
+    await page.getByTestId('about-modal').screenshot({ path: path.join(process.cwd(), 'test-results', 'screenshots', 'shot-about.png') });
+    await page.getByTestId('about-close').click();
+    await expect(page.getByTestId('about-modal')).toHaveCount(0);
     // Settings can reconnect Google Drive with one button.
     await page.getByTestId('sign-out').click();
     await expect(page.getByTestId('settings-sign-in')).toBeVisible();

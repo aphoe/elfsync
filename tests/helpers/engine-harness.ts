@@ -10,7 +10,7 @@ import {
 import { FakeDriveAdapter } from '../../packages/engine/src/storage/fake-drive';
 
 export const FAST_KDF = { opsLimit: 1, memLimitBytes: 16 * 1024 * 1024 };
-export const TEST_PASSWORD = 'correct horse battery staple';
+export const TEST_PASSWORD = 'Correct horse battery 42!';
 
 export interface Clock {
   current: Date;

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import sodium from 'libsodium-wrappers-sumo';
+import { isPasswordStrong, passwordRuleSummary } from './password-rules';
 import { VaultError } from './errors';
 
 export { sodium };
@@ -126,8 +127,8 @@ export function decryptRaw(
 }
 
 export function validatePassphrase(password: string): void {
-  if (typeof password !== 'string' || password.length < 12) {
-    throw new VaultError('weak_password', 'Password must be at least 12 characters');
+  if (typeof password !== 'string' || !isPasswordStrong(password)) {
+    throw new VaultError('weak_password', passwordRuleSummary());
   }
 }
 

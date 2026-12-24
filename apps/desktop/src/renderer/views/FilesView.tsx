@@ -14,7 +14,13 @@ import { useRef, useState, type DragEvent, type ReactNode } from 'react';
 import type { EngineSnapshot, ItemView } from '../../../../../packages/engine/src/types';
 import { errorText, invoke } from '../api';
 import { pauseReasonText, relativeTime } from '../format';
-import { ModeBadge, Spinner, StatusBadge, type ToastItem } from '../components/ui';
+import {
+  ModeBadge,
+  ProcessingFilesList,
+  Spinner,
+  StatusBadge,
+  type ToastItem,
+} from '../components/ui';
 
 interface FilesViewProps {
   snapshot: EngineSnapshot;
@@ -222,6 +228,8 @@ export function FilesView({
           </span>
         )}
       </div>
+
+      <ProcessingFilesList files={snapshot.processingFiles} title="Files being processed" />
 
       {activeItems.length === 0 ? (
         <div className="empty-state" data-testid="files-empty">

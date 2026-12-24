@@ -106,7 +106,10 @@ describeDrive('real Google Drive', () => {
     });
     try {
       await engine.init();
-      await engine.setupNewVault({ password: 'real drive test passphrase', clientId: client.clientId });
+      await engine.setupNewVault({
+        password: 'Real drive test passphrase 42!',
+        clientId: client.clientId,
+      });
       await engine.addItem(source);
       const started = Date.now();
       for (let attempt = 0; attempt < 120; attempt += 1) {

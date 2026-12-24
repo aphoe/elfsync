@@ -152,6 +152,7 @@ export function App(): ReactNode {
   } else {
     content = (
       <SetupWizard
+        snapshot={snapshot}
         auth={auth}
         googleConfigured={boot.googleConfigured}
         testMode={boot.testMode}

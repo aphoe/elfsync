@@ -679,6 +679,7 @@ function createTray(): void {
       },
       pausedGlobal: false,
       queueCount: 0,
+      processingFiles: [],
       issues: { rootIssue: null, authLost: false, destinationFull: false, diskFull: false },
       rootStatus: 'unknown',
       lastBackupAt: null,
@@ -1008,7 +1009,7 @@ async function handleMainMethod(method: string, params: Record<string, unknown>)
       printWindow.setMenuBarVisibility(false);
       const html = `<!doctype html><html><head><meta charset="utf-8"><title>ElfSync recovery key</title>
         <style>body{font-family:'Segoe UI',sans-serif;color:#112F36;padding:48px;line-height:1.6}
-        h1{color:#1C7573} .key{font-family:Consolas,monospace;font-size:20px;background:#EFF9F8;border:1px solid #70DDCD;padding:20px;border-radius:12px;letter-spacing:1px}
+        h1{color:#1C7573} .key{font-family:Consolas,monospace;font-size:20px;background:#EFF9F8;border:1px solid #70DDCD;padding:20px;border-radius:5px;letter-spacing:1px}
         .warn{background:#FFF6E5;border-left:4px solid #D98B00;padding:12px 16px;margin-top:20px}</style></head>
         <body><h1>ElfSync recovery key</h1><p>Keep this page somewhere safe, outside your protected folders and outside your Google Drive backup.</p>
         <div class="key">${escaped}</div>
@@ -1022,10 +1023,7 @@ async function handleMainMethod(method: string, params: Record<string, unknown>)
       return { homeDir: app.getPath('home'), username: os.userInfo().username };
     case 'app.openExternal': {
       const url = String(params.url ?? '');
-      const allowed =
-        url === SOURCE_URL ||
-        url.startsWith(`${SOURCE_URL}/`) ||
-        url === 'https://github.com/Afolabi-Legunsen/ElfSync';
+      const allowed = url === SOURCE_URL || url.startsWith(`${SOURCE_URL}/`);
       if (!allowed) throw new Error('That link is not allowed');
       await shell.openExternal(url);
       return { opened: true };

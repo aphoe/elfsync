@@ -14,7 +14,11 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import type { ItemView } from '../../../../../packages/engine/src/types';
+import type { EngineSnapshot, ItemView } from '../../../../../packages/engine/src/types';
+import {
+  evaluatePasswordRules,
+  passwordRuleSummary,
+} from '../../../../../packages/engine/src/password-rules';
 import type { VaultDocument } from '../../../../../packages/engine/src/vault';
 import type { AuthStatus } from '../../shared/api';
 import { errorText, invoke } from '../api';
@@ -22,6 +26,7 @@ import { basename } from '../format';
 import {
   BrandMark,
   FieldError,
+  ProcessingFilesList,
   ProgressDots,
   Spinner,
   StatusBadge,
@@ -29,6 +34,7 @@ import {
 } from './ui';
 
 interface SetupWizardProps {
+  snapshot: EngineSnapshot | null;
   auth: AuthStatus;
   googleConfigured: boolean;
   testMode: boolean;
@@ -58,6 +64,7 @@ function normalizeRecoverySuffix(value: string): string {
 }
 
 export function SetupWizard({
+  snapshot,
   auth,
   googleConfigured,
   testMode,
@@ -76,6 +83,8 @@ export function SetupWizard({
   const [folderName, setFolderName] = useState(initialFolderName || 'ElfSync');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [passwordBlurred, setPasswordBlurred] = useState(false);
+  const [confirmBlurred, setConfirmBlurred] = useState(false);
   const [recoveryKey, setRecoveryKey] = useState('');
   const [recoverySaved, setRecoverySaved] = useState<string | null>(null);
   const [recoveryPrinted, setRecoveryPrinted] = useState(false);
@@ -89,7 +98,18 @@ export function SetupWizard({
 
   useEffect(() => {
     setError(null);
+    setPasswordBlurred(false);
+    setConfirmBlurred(false);
   }, [step]);
+
+  const passwordRules = useMemo(() => evaluatePasswordRules(password), [password]);
+  const passwordStrong = passwordRules.every((rule) => rule.met);
+  const confirmError =
+    (passwordBlurred || confirmBlurred) &&
+    confirmPassword.length > 0 &&
+    confirmPassword !== password
+      ? 'The two passwords do not match.'
+      : null;
 
   const stepIndex = useMemo(() => {
     if (!mode) return 0;
@@ -170,11 +190,12 @@ export function SetupWizard({
   };
 
   const createVault = async (): Promise<void> => {
-    if (password.length < 12) {
-      setError('Use at least 12 characters. A short passphrase of a few words works well.');
+    if (!passwordStrong) {
+      setError(passwordRuleSummary());
       return;
     }
     if (password !== confirmPassword) {
+      setConfirmBlurred(true);
       setError('The two passwords do not match.');
       return;
     }
@@ -578,16 +599,30 @@ export function SetupWizard({
                   data-testid="password"
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
-                  placeholder="At least 12 characters — a short passphrase works well"
+                  onBlur={() => setPasswordBlurred(true)}
+                  placeholder="12+ characters with a capital, number and symbol"
                   autoFocus
                 />
                 <span className="field__hint">
                   {password.length === 0
-                    ? 'Use at least 12 characters. A few unrelated words make a strong, memorable passphrase.'
-                    : password.length < 12
-                      ? `${12 - password.length} more character${12 - password.length === 1 ? '' : 's'} needed`
-                      : `Good length · ${password.length} characters`}
+                    ? 'A few unrelated words plus a number and symbol make a strong, memorable password.'
+                    : `${password.length} character${password.length === 1 ? '' : 's'}`}
                 </span>
+                <ul className="password-rules" data-testid="password-rules">
+                  {passwordRules.map((rule) => (
+                    <li
+                      key={rule.id}
+                      className={`password-rule${rule.met ? ' password-rule--met' : ''}`}
+                      data-testid={`password-rule-${rule.id}`}
+                      data-met={rule.met ? 'true' : 'false'}
+                    >
+                      <span className="password-rule__icon">
+                        <Check size={11} />
+                      </span>
+                      {rule.label}
+                    </li>
+                  ))}
+                </ul>
               </label>
               <label className="field">
                 <span className="field__label">Confirm password</span>
@@ -596,8 +631,21 @@ export function SetupWizard({
                   data-testid="password-confirm"
                   value={confirmPassword}
                   onChange={(event) => setConfirmPassword(event.target.value)}
+                  onBlur={() => setConfirmBlurred(true)}
+                  className={
+                    confirmError
+                      ? 'input--invalid'
+                      : confirmPassword && password === confirmPassword
+                        ? 'input--valid'
+                        : ''
+                  }
                   placeholder="Type it once more"
                 />
+                {confirmError && (
+                  <div className="field-error" data-testid="password-confirm-error">
+                    {confirmError}
+                  </div>
+                )}
               </label>
               <div className="callout callout--warn">
                 <KeyRound size={18} />
@@ -614,7 +662,7 @@ export function SetupWizard({
                 type="button"
                 className="btn btn--primary btn--lg btn--full"
                 data-testid="create-vault"
-                disabled={busy || password.length < 12 || password !== confirmPassword}
+                disabled={busy || !passwordStrong || confirmPassword.length === 0 || password !== confirmPassword}
                 onClick={() => void createVault()}
               >
                 {busy ? <Spinner size={17} /> : <Lock size={17} />}
@@ -745,6 +793,10 @@ export function SetupWizard({
                   <Spinner size={16} /> Adding and preparing your encrypted backup…
                 </div>
               )}
+              <ProcessingFilesList
+                files={snapshot?.processingFiles ?? []}
+                title="Files being processed"
+              />
               {addedItems.length > 0 && (
                 <div className="added-list">
                   {addedItems.map((item) => (

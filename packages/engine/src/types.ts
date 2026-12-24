@@ -407,6 +407,18 @@ export interface NotifyEvent {
   body: string;
 }
 
+export type ProcessingStage = 'queued' | 'uploaded' | 'saving';
+
+export interface ProcessingFileView {
+  itemId: string;
+  itemName: string;
+  relativePath: string;
+  progress: number;
+  stage: ProcessingStage;
+  waiting: boolean;
+  deleting: boolean;
+}
+
 export interface EngineSnapshot {
   configured: boolean;
   unlocked: boolean;
@@ -427,6 +439,7 @@ export interface EngineSnapshot {
   settings: Settings;
   pausedGlobal: boolean;
   queueCount: number;
+  processingFiles: ProcessingFileView[];
   issues: ProfileState['issues'];
   rootStatus: 'ok' | 'trashed' | 'missing' | 'unknown';
   lastBackupAt: string | null;

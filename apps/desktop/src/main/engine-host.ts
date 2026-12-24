@@ -88,7 +88,15 @@ function scheduleSnapshot(): void {
 
 async function createStorage(): Promise<StorageAdapter> {
   if (config.drive.kind === 'fake') {
-    return new FakeDriveAdapter({ rootDir: config.drive.dir, rootName: config.drive.rootName });
+    const testPutDelayMs =
+      process.env.ELS_TEST_MODE === '1' ? Number(process.env.ELS_TEST_PUT_DELAY_MS ?? '') : NaN;
+    return new FakeDriveAdapter({
+      rootDir: config.drive.dir,
+      rootName: config.drive.rootName,
+      ...(Number.isFinite(testPutDelayMs) && testPutDelayMs > 0
+        ? { putDelayMs: testPutDelayMs }
+        : {}),
+    });
   }
   return new GoogleDriveAdapter({
     rootName: config.drive.rootName,

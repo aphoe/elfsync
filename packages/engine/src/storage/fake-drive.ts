@@ -30,6 +30,8 @@ export interface FakeDriveOptions {
   rootDir: string;
   rootName?: string;
   capabilities?: Partial<StorageCapabilities>;
+  /** Test-only artificial delay before storing an object, used to observe progress UI. */
+  putDelayMs?: number;
 }
 
 interface FakeRoot {
@@ -70,10 +72,12 @@ export class FakeDriveAdapter implements StorageAdapter {
   private readonly blobDir: string;
   private readonly faults: FakeDriveFaults = {};
   private readonly delayed = new Map<string, number>();
+  private readonly putDelayMs: number;
 
   constructor(options: FakeDriveOptions) {
     this.rootDir = options.rootDir;
     this.rootName = options.rootName ?? 'ElfSync';
+    this.putDelayMs = options.putDelayMs && options.putDelayMs > 0 ? options.putDelayMs : 0;
     this.statePath = path.join(this.rootDir, 'drive.json');
     this.blobDir = path.join(this.rootDir, 'blobs');
     this.capabilities = {
@@ -228,6 +232,9 @@ export class FakeDriveAdapter implements StorageAdapter {
 
   async put(storedPath: string, data: Uint8Array, options: PutOptions = {}): Promise<StorageObject> {
     const validPath = normalizeStoragePath(storedPath);
+    if (this.putDelayMs > 0) {
+      await new Promise((resolve) => setTimeout(resolve, this.putDelayMs));
+    }
     await this.checkFaults('put', true);
     const state = await this.loadState();
     this.activeRoot(state);

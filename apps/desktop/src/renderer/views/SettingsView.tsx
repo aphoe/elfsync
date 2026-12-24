@@ -19,9 +19,13 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { EngineSnapshot, Settings } from '../../../../../packages/engine/src/types';
+import {
+  isPasswordStrong,
+  passwordRuleSummary,
+} from '../../../../../packages/engine/src/password-rules';
 import type { AppInfo, AuthStatus } from '../../shared/api';
 import { errorText, invoke } from '../api';
-import { FieldError, Modal, Spinner, Toggle, type ToastItem } from '../components/ui';
+import { BrandMark, FieldError, Modal, Spinner, Toggle, type ToastItem } from '../components/ui';
 
 interface SettingsViewProps {
   snapshot: EngineSnapshot;
@@ -76,6 +80,7 @@ export function SettingsView({
   const [saving, setSaving] = useState(false);
   const [savedPulse, setSavedPulse] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
 
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -177,8 +182,8 @@ export function SettingsView({
 
   const changePassword = async (): Promise<void> => {
     setPasswordError(null);
-    if (newPassword.length < 12) {
-      setPasswordError('The new password needs at least 12 characters.');
+    if (!isPasswordStrong(newPassword)) {
+      setPasswordError(passwordRuleSummary());
       return;
     }
     if (newPassword !== confirmNewPassword) {
@@ -211,8 +216,8 @@ export function SettingsView({
 
   const replaceVaultKey = async (): Promise<void> => {
     setReplaceError(null);
-    if (replaceNew.length < 12) {
-      setReplaceError('The new password needs at least 12 characters.');
+    if (!isPasswordStrong(replaceNew)) {
+      setReplaceError(passwordRuleSummary());
       return;
     }
     if (replaceNew !== replaceConfirm) {
@@ -696,22 +701,70 @@ export function SettingsView({
               </span>
               <h4>About ElfSync</h4>
               <p>
-                Version {appInfo.version} · {appInfo.license}. Free and open source under the GNU
-                Affero General Public License v3.0 only.
+                Version {appInfo.version} · {appInfo.license}
               </p>
               <button
                 type="button"
-                className="link-btn"
-                onClick={() =>
-                  void invoke('app.openExternal', { url: appInfo.sourceUrl }).catch(() => undefined)
-                }
+                className="btn btn--secondary btn--sm"
+                data-testid="open-about"
+                onClick={() => setAboutOpen(true)}
               >
-                View source code <ExternalLink size={14} />
+                Open About ElfSync
               </button>
             </div>
           </div>
         </aside>
       </div>
+
+      <Modal
+        open={aboutOpen}
+        title="About ElfSync"
+        subtitle={appInfo.tagline}
+        onClose={() => setAboutOpen(false)}
+        size="sm"
+      >
+        <div className="about-modal" data-testid="about-modal">
+          <BrandMark />
+          <p className="about-modal__copy">
+            {appInfo.name} keeps encrypted copies of the files you choose in your own Google Drive.
+            Everything is encrypted on this computer before it is uploaded, and only you hold the
+            password and recovery key.
+          </p>
+          <dl className="about-modal__meta">
+            <div>
+              <dt>Version</dt>
+              <dd data-testid="about-version">{appInfo.version}</dd>
+            </div>
+            <div>
+              <dt>License</dt>
+              <dd>{appInfo.license}</dd>
+            </div>
+            <div>
+              <dt>Source code</dt>
+              <dd>
+                <button
+                  type="button"
+                  className="link-btn about-modal__link"
+                  data-testid="about-source-link"
+                  onClick={() =>
+                    void invoke('app.openExternal', { url: appInfo.sourceUrl }).catch(() => undefined)
+                  }
+                >
+                  {appInfo.sourceUrl.replace(/^https?:\/\//, '')} <ExternalLink size={13} />
+                </button>
+              </dd>
+            </div>
+          </dl>
+          <button
+            type="button"
+            className="btn btn--primary btn--full"
+            data-testid="about-close"
+            onClick={() => setAboutOpen(false)}
+          >
+            Close
+          </button>
+        </div>
+      </Modal>
 
       <Modal
         open={newRecoveryKey !== null}

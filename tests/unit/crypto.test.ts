@@ -105,16 +105,19 @@ describe('crypto primitives', () => {
     expect(DEFAULT_KDF_PARAMS.opsLimit).toBe(3);
   });
 
-  it('enforces the 12-character password minimum', () => {
+  it('enforces the password length, capital, number and symbol rules', () => {
     expect(() => validatePassphrase('short')).toThrow(VaultError);
     expect(() => validatePassphrase('elevenchars')).toThrowError(/12/);
-    expect(() => validatePassphrase('twelve chars')).not.toThrow();
+    expect(() => validatePassphrase('twelve chars')).toThrowError(/capital/i);
+    expect(() => validatePassphrase('Twelve chars')).toThrowError(/number/i);
+    expect(() => validatePassphrase('Twelve chars 1')).toThrowError(/symbol/i);
+    expect(() => validatePassphrase('Twelve chars 1!')).not.toThrow();
   });
 });
 
 describe('vault format', () => {
   it('creates a locked vault and unlocks it with the password', async () => {
-    const created = await createVault('a long enough passphrase', {
+    const created = await createVault('A long enough passphrase 42!', {
       destination: 'fake-drive',
       kdf: FAST_KDF,
       now: new Date('2026-12-23T12:00:00Z'),
@@ -126,31 +129,31 @@ describe('vault format', () => {
     expect(created.document.kdf.salt).toBeTruthy();
     expect(created.document.passwordKey.ciphertext).toBeTruthy();
     expect(created.document.recoveryKey.ciphertext).toBeTruthy();
-    expect(JSON.stringify(created.document)).not.toContain('a long enough passphrase');
+    expect(JSON.stringify(created.document)).not.toContain('A long enough passphrase 42!');
 
-    const unlocked = await unlockVaultWithPassword(created.document, 'a long enough passphrase');
+    const unlocked = await unlockVaultWithPassword(created.document, 'A long enough passphrase 42!');
     expect(unlocked).toEqual(created.vaultKey);
   });
 
   it('reports a wrong password without returning any key material', async () => {
-    const created = await createVault('a long enough passphrase', {
+    const created = await createVault('A long enough passphrase 42!', {
       destination: 'fake-drive',
       kdf: FAST_KDF,
     });
     await expect(
-      unlockVaultWithPassword(created.document, 'the wrong passphrase'),
+      unlockVaultWithPassword(created.document, 'The wrong passphrase 42!'),
     ).rejects.toMatchObject({ code: 'wrong_password' });
   });
 
   it('unlocks with the recovery key and checks the last six characters', async () => {
-    const created = await createVault('a long enough passphrase', {
+    const created = await createVault('A long enough passphrase 42!', {
       destination: 'fake-drive',
       kdf: FAST_KDF,
     });
     const normalized = normalizeRecoveryKey(created.recoveryKey);
     expect(normalized).toMatch(/^[0-9A-F]{64}$/);
     expect(formatRecoveryKey(normalized)).toMatch(/^(?:[0-9A-F]{4}-){15}[0-9A-F]{4}$/);
-    expect(created.recoveryKey).not.toContain('a long enough passphrase');
+    expect(created.recoveryKey).not.toContain('A long enough passphrase 42!');
 
     const suffix = recoveryKeySuffix(created.recoveryKey);
     expect(suffix).toHaveLength(6);
@@ -163,7 +166,7 @@ describe('vault format', () => {
   });
 
   it('rejects malformed or wrong recovery keys', async () => {
-    const created = await createVault('a long enough passphrase', {
+    const created = await createVault('A long enough passphrase 42!', {
       destination: 'fake-drive',
       kdf: FAST_KDF,
     });
@@ -177,18 +180,18 @@ describe('vault format', () => {
   });
 
   it('changes the password without changing the vault key and invalidates the old password', async () => {
-    const created = await createVault('a long enough passphrase', {
+    const created = await createVault('A long enough passphrase 42!', {
       destination: 'fake-drive',
       kdf: FAST_KDF,
     });
-    const next = await changeVaultPassword(created.document, created.vaultKey, 'another good passphrase', {
+    const next = await changeVaultPassword(created.document, created.vaultKey, 'Another good passphrase 42!', {
       kdf: FAST_KDF,
     });
     expect(next.vaultId).toBe(created.document.vaultId);
     expect(next.kdf.salt).not.toBe(created.document.kdf.salt);
-    expect(await unlockVaultWithPassword(next, 'another good passphrase')).toEqual(created.vaultKey);
+    expect(await unlockVaultWithPassword(next, 'Another good passphrase 42!')).toEqual(created.vaultKey);
     await expect(
-      unlockVaultWithPassword(next, 'a long enough passphrase'),
+      unlockVaultWithPassword(next, 'A long enough passphrase 42!'),
     ).rejects.toMatchObject({ code: 'wrong_password' });
     expect(await unlockVaultWithRecoveryKey(next, created.recoveryKey)).toEqual(created.vaultKey);
   });

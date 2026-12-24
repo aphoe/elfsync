@@ -74,6 +74,14 @@ describe('fake Drive fault injection', () => {
     expect(ok.id).toBeTruthy();
   });
 
+  it('supports an artificial put delay for deterministic progress UI tests', async () => {
+    const adapter = new FakeDriveAdapter({ rootDir: dir, putDelayMs: 40 });
+    await adapter.ensureRoot();
+    const started = Date.now();
+    await adapter.put('files/slow.enc', new Uint8Array([1, 2, 3]));
+    expect(Date.now() - started).toBeGreaterThanOrEqual(30);
+  });
+
   it('simulates a partial upload: the object is stored, then the connection is lost', async () => {
     const adapter = new FakeDriveAdapter({ rootDir: dir });
     await adapter.ensureRoot();

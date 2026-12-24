@@ -58,6 +58,115 @@ export class GoogleOAuthError extends Error {
   }
 }
 
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/** Styled page shown in the browser tab after the loopback sign-in redirect. */
+export function buildOAuthResultPage(
+  kind: 'success' | 'cancelled' | 'error',
+  title: string,
+  message: string,
+): string {
+  const safeTitle = escapeHtml(title);
+  const safeMessage = escapeHtml(message);
+  const accent = kind === 'success' ? '#1C7573' : kind === 'cancelled' ? '#C98500' : '#C24B4B';
+  const symbol = kind === 'success' ? '✓' : '!';
+  return `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>${safeTitle}</title>
+    <style>
+      :root { color-scheme: light; }
+      html, body { height: 100%; margin: 0; }
+      body {
+        font-family: 'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, sans-serif;
+        color: #112F36;
+        background:
+          radial-gradient(circle at 50% 35%, rgba(112, 221, 205, 0.34), transparent 46%),
+          linear-gradient(180deg, #F4FCFB 0%, #EFF9F8 100%);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 28px;
+        box-sizing: border-box;
+        -webkit-font-smoothing: antialiased;
+      }
+      .card {
+        width: min(460px, 100%);
+        background: #FFFFFF;
+        border: 1px solid rgba(17, 47, 54, 0.08);
+        border-radius: 5px;
+        padding: 42px 36px;
+        box-shadow: 0 24px 70px rgba(17, 47, 54, 0.14);
+        text-align: center;
+      }
+      .mark {
+        width: 76px;
+        height: 76px;
+        margin: 0 auto 20px;
+        border-radius: 5px;
+        background: ${accent};
+        color: #FFFFFF;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 38px;
+        font-weight: 700;
+        line-height: 1;
+      }
+      h1 {
+        margin: 0 0 10px;
+        color: #112F36;
+        font-size: 28px;
+        line-height: 1.15;
+        letter-spacing: -0.03em;
+      }
+      p {
+        margin: 0;
+        color: #5B777D;
+        font-size: 14px;
+        line-height: 1.55;
+      }
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        margin-top: 26px;
+        color: #1C7573;
+        font-size: 13px;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+      }
+      .brand span {
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        background: #70DDCD;
+        display: inline-block;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card" data-testid="oauth-result-page" role="status">
+      <div class="mark" aria-hidden="true">${symbol}</div>
+      <h1>${safeTitle}</h1>
+      <p>${safeMessage}</p>
+      <div class="brand"><span></span>ElfSync</div>
+    </main>
+  </body>
+</html>
+`;
+}
+
 /** Parse either a Google-downloaded client JSON or a flat client ID/secret object. */
 export function parseGoogleClientConfig(input: unknown): GoogleClientConfig {
   if (!input || typeof input !== 'object') {
@@ -200,28 +309,50 @@ export class GoogleOAuth {
           const code = url.searchParams.get('code');
           if (error) {
             res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-            res.end('<h1>ElfSync sign-in was cancelled</h1><p>You can close this tab and return to ElfSync.</p>');
+            res.end(
+              buildOAuthResultPage(
+                'cancelled',
+                'Sign-in cancelled',
+                'You can close this tab and return to ElfSync.',
+              ),
+            );
             clearTimeout(timer);
             reject(new GoogleOAuthError('access_denied', 'Google sign-in was cancelled or denied'));
             return;
           }
           if (!returnedState || returnedState !== state) {
             res.writeHead(400, { 'Content-Type': 'text/html; charset=utf-8' });
-            res.end('<h1>Sign-in state did not match</h1><p>Return to ElfSync and try again.</p>');
+            res.end(
+              buildOAuthResultPage(
+                'error',
+                'Sign-in state did not match',
+                'Return to ElfSync and try again.',
+              ),
+            );
             clearTimeout(timer);
             reject(new GoogleOAuthError('state_mismatch', 'Google sign-in state did not match'));
             return;
           }
           if (!code) {
             res.writeHead(400, { 'Content-Type': 'text/html; charset=utf-8' });
-            res.end('<h1>Missing authorization code</h1>');
+            res.end(
+              buildOAuthResultPage(
+                'error',
+                'Missing authorization code',
+                'Return to ElfSync and try again.',
+              ),
+            );
             clearTimeout(timer);
             reject(new GoogleOAuthError('token_exchange_failed', 'Google did not return an authorization code'));
             return;
           }
           res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
           res.end(
-            '<h1>ElfSync is signed in</h1><p>You can close this tab and return to ElfSync.</p><script>window.close()</script>',
+            buildOAuthResultPage(
+              'success',
+              'ElfSync is signed in',
+              'You can close this tab and return to ElfSync.',
+            ),
           );
           clearTimeout(timer);
           resolve({ code });

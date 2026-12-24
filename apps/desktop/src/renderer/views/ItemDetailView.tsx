@@ -38,7 +38,14 @@ import {
   relativeTime,
   shortHash,
 } from '../format';
-import { Modal, ModeBadge, Spinner, StatusBadge, type ToastItem } from '../components/ui';
+import {
+  Modal,
+  ModeBadge,
+  ProcessingFilesList,
+  Spinner,
+  StatusBadge,
+  type ToastItem,
+} from '../components/ui';
 
 interface ItemDetailViewProps {
   snapshot: EngineSnapshot;
@@ -428,6 +435,10 @@ export function ItemDetailView({
             </p>
           </div>
         </div>
+        <ProcessingFilesList
+          files={snapshot.processingFiles.filter((file) => file.itemId === itemId)}
+          title="Files being processed in this item"
+        />
         {detail.files.length === 0 ? (
           <div className="empty-inline">
             <Spinner size={16} /> Waiting for the first file scan…
