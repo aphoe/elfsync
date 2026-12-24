@@ -1,0 +1,16 @@
+node_modules/
+dist-electron/
+dist-renderer/
+dist/
+release/
+coverage/
+test-results/
+playwright-report/
+.vite/
+*.log
+*.tmp
+*.tsbuildinfo
+google-client.json
+.elfsync-test/
+.DS_Store
+Thumbs.db

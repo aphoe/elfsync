@@ -1,0 +1,60 @@
+{
+  "name": "elfsync",
+  "productName": "ElfSync",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Your files, quietly kept. Encrypted backup and sync for Windows.",
+  "license": "AGPL-3.0-only",
+  "author": "Afolabi Legunsen",
+  "type": "module",
+  "main": "dist-electron/main.cjs",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Afolabi-Legunsen/ElfSync"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "test:unit": "vitest run",
+    "test:e2e": "npm run build && playwright test",
+    "test:drive": "tsx scripts/test-drive.ts",
+    "build": "npm run build:main && npm run build:renderer",
+    "build:main": "node scripts/build-main.mjs",
+    "build:renderer": "vite build",
+    "dist:win": "npm run build && electron-builder --win nsis --x64",
+    "verify": "node scripts/verify.mjs",
+    "start": "electron .",
+    "dev": "npm run build && electron ."
+  },
+  "dependencies": {
+    "chokidar": "4.0.3",
+    "electron-updater": "6.8.11",
+    "ignore": "7.0.18",
+    "libsodium-wrappers-sumo": "0.9.0",
+    "node-diff3": "4.0.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "9.39.5",
+    "@playwright/test": "1.66.1",
+    "@types/node": "24.19.5",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "5.2.0",
+    "electron": "38.8.6",
+    "electron-builder": "26.18.0",
+    "esbuild": "0.28.2",
+    "eslint": "9.39.5",
+    "globals": "16.5.0",
+    "lucide-react": "1.96.0",
+    "playwright": "1.66.1",
+    "png-to-ico": "3.0.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tsx": "4.23.16",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.77.0",
+    "vite": "7.3.8",
+    "vitest": "4.1.12"
+  }
+}
