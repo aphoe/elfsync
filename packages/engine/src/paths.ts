@@ -128,17 +128,19 @@ export function mapOriginalRoot(
   rootMappings: Record<string, string> | undefined,
 ): string {
   if (!rootMappings) return originalRoot;
-  const targetComparable = comparablePath(originalRoot);
-  let bestFrom = '';
+  const resolvedOriginal = path.resolve(originalRoot).replace(/[\\/]+$/, '');
+  const targetComparable = process.platform === 'win32' ? resolvedOriginal.toLowerCase() : resolvedOriginal;
+  let bestLength = -1;
   let bestTo: string | null = null;
   let bestSuffix = '';
 
   for (const [from, to] of Object.entries(rootMappings)) {
     if (!from || !to) continue;
-    const fromComparable = comparablePath(from);
+    const resolvedFrom = path.resolve(from).replace(/[\\/]+$/, '');
+    const fromComparable = process.platform === 'win32' ? resolvedFrom.toLowerCase() : resolvedFrom;
     if (targetComparable === fromComparable) {
-      if (fromComparable.length > bestFrom.length) {
-        bestFrom = fromComparable;
+      if (fromComparable.length > bestLength) {
+        bestLength = fromComparable.length;
         bestTo = to;
         bestSuffix = '';
       }
@@ -146,9 +148,11 @@ export function mapOriginalRoot(
     }
     const prefix = fromComparable.endsWith(path.sep) ? fromComparable : `${fromComparable}${path.sep}`;
     if (targetComparable.startsWith(prefix)) {
-      const suffix = targetComparable.slice(prefix.length);
-      if (prefix.length > bestFrom.length) {
-        bestFrom = prefix;
+      // Slice the original-cased path using the matched prefix length so the
+      // restored folder keeps its original capitalisation.
+      const suffix = resolvedOriginal.slice(prefix.length);
+      if (prefix.length > bestLength) {
+        bestLength = prefix.length;
         bestTo = to;
         bestSuffix = suffix;
       }

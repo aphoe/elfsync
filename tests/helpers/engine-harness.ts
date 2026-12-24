@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
@@ -59,6 +59,7 @@ export interface HarnessOptions {
 }
 
 const roots: string[] = [];
+const allHarnesses: EngineHarness[] = [];
 
 export async function createEngineHarness(options: HarnessOptions = {}): Promise<EngineHarness> {
   const rootDir = options.rootDir ?? (await mkdtemp(path.join(tmpdir(), 'elfsync-engine-')));
@@ -91,7 +92,7 @@ export async function createEngineHarness(options: HarnessOptions = {}): Promise
   if (options.setup !== false) {
     await engine.setupNewVault({ password: options.password ?? TEST_PASSWORD });
   }
-  return {
+  const harness: EngineHarness = {
     rootDir,
     driveDir,
     profileDir,
@@ -102,10 +103,12 @@ export async function createEngineHarness(options: HarnessOptions = {}): Promise
     cleanup: async () => {
       await engine.shutdown().catch(() => undefined);
       if (!options.rootDir) {
-        await rm(rootDir, { recursive: true, force: true });
+        await rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
       }
     },
   };
+  allHarnesses.push(harness);
+  return harness;
 }
 
 export async function waitFor(
@@ -190,9 +193,25 @@ export async function readAllBytesUnder(dir: string): Promise<Buffer[]> {
   return buffers;
 }
 
+/** Simulate a user downloading the whole backup folder from the Drive website. */
+export async function exportDriveToFolder(driveDir: string, destination: string): Promise<void> {
+  const adapter = new FakeDriveAdapter({ rootDir: driveDir });
+  const objects = await adapter.list();
+  for (const object of objects) {
+    const bytes = await adapter.get(object.id);
+    const target = path.join(destination, ...object.path.split('/'));
+    await mkdir(path.dirname(target), { recursive: true });
+    await writeFile(target, bytes);
+  }
+}
+
 export async function cleanupRoots(): Promise<void> {
+  const harnesses = allHarnesses.splice(0);
+  for (const harness of harnesses) {
+    await harness.engine.shutdown().catch(() => undefined);
+  }
   while (roots.length > 0) {
     const root = roots.pop();
-    if (root) await rm(root, { recursive: true, force: true });
+    if (root) await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 }

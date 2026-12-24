@@ -218,7 +218,7 @@ export interface DecryptFileResult {
 export function decryptFileObject(
   vaultKey: Uint8Array,
   bytes: Uint8Array,
-  expected: { objectId: string; path: string },
+  expected: { objectId?: string; path?: string } = {},
 ): DecryptFileResult {
   const { payload, envelope } = decryptPayload<FilePayload>(vaultKey, bytes, {
     objectId: expected.objectId,
@@ -259,7 +259,7 @@ export function encryptRecordObject(vaultKey: Uint8Array, input: EncryptRecordIn
 export function decryptRecordObject(
   vaultKey: Uint8Array,
   bytes: Uint8Array,
-  expected: { objectId?: string; path?: string },
+  expected: { objectId?: string; path?: string } = {},
 ): { payload: RecordPayload; pathMatches: boolean } {
   const { payload } = decryptPayload<RecordPayload>(vaultKey, bytes, {
     objectId: expected.objectId,

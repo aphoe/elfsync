@@ -110,6 +110,10 @@ import type {
   ItemStatus,
   ItemType,
   ItemView,
+  LinkConflict,
+  LinkSyncPlan,
+  LinkSyncResult,
+  LinkableSyncItem,
   NotifyEvent,
   ProfileState,
   RemoteOp,
@@ -2723,20 +2727,29 @@ export class ElfSyncEngine extends EventEmitter {
       ? versions.find((version) => version.id === localHead) ?? null
       : null;
 
-    // An unsent local edit must never be overwritten by a remote fast-forward.
-    if (
-      localExists &&
+    // A local file is safe to replace only when its bytes match a version we
+    // already know: the local head, a head, or a parent of a head (as happens
+    // right after an automatic merge). Anything else is an unsent local edit
+    // and must never be overwritten.
+    const parentContentHashes = new Set<string>();
+    for (const candidate of heads) {
+      for (const parentId of candidate.parentVersionIds) {
+        const parent = versions.find((version) => version.id === parentId);
+        if (parent && !parent.deleted) parentContentHashes.add(parent.contentHash);
+      }
+    }
+    const localMatchesKnownContent = Boolean(
       localHash &&
-      localHeadVersion &&
-      !localHeadVersion.deleted &&
-      localHeadVersion.contentHash !== localHash &&
-      head.contentHash !== localHash
-    ) {
+        ((localHeadVersion && !localHeadVersion.deleted && localHeadVersion.contentHash === localHash) ||
+          heads.some((candidate) => !candidate.deleted && candidate.contentHash === localHash) ||
+          parentContentHashes.has(localHash)),
+    );
+    if (localExists && localHash && !localMatchesKnownContent) {
       return;
     }
 
     if (head.deleted) {
-      if (localExists) {
+      if (localExists && (localMatchesKnownContent || !localHash)) {
         await rm(localPath, { force: true }).catch(() => undefined);
       }
       this.state.localHeadByFile[file.id] = head.id;
@@ -2746,12 +2759,8 @@ export class ElfSyncEngine extends EventEmitter {
       this.state.localHeadByFile[file.id] = head.id;
       return;
     }
-    if (localExists && localHash !== null && localHash !== head.contentHash) {
-      // If the local file matches the previous local head, it is safe to
-      // fast-forward to the remote head. Otherwise keep the local edit.
-      if (!localHeadVersion || localHeadVersion.contentHash !== localHash) {
-        return;
-      }
+    if (localExists && localHash !== null && localHash !== head.contentHash && !localMatchesKnownContent) {
+      return;
     }
     await this.writeSyncFileContent(item, file, head, localPath);
     this.state.localHeadByFile[file.id] = head.id;
@@ -2825,6 +2834,144 @@ export class ElfSyncEngine extends EventEmitter {
       throw new ObjectIntegrityError('hash_mismatch', 'Content hash does not match the version record');
     }
     return content;
+  }
+
+  getLinkableSyncItems(): LinkableSyncItem[] {
+    return this.state.items
+      .filter(
+        (item) =>
+          item.mode === 'sync' &&
+          item.active &&
+          !this.state.removedItemIds[item.id] &&
+          !item.localPaths[this.state.localDeviceId],
+      )
+      .map((item) => ({
+        itemId: item.id,
+        name: item.name,
+        remoteBase: item.remoteBase,
+        fileCount: this.state.files.filter((file) => file.itemId === item.id && !this.state.removedFileIds[file.id])
+          .length,
+        ownerDeviceName: this.state.devices[item.ownerDeviceId]?.name ?? 'another-PC',
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  async planLinkSyncItem(itemId: string, localPathInput: string): Promise<LinkSyncPlan> {
+    this.requireUnlocked();
+    const item = this.getItemOrThrow(itemId);
+    if (item.mode !== 'sync') throw new Error('Only Sync items can be linked on another computer');
+    const localPath = path.resolve(localPathInput);
+    const rootDir = item.type === 'folder' ? localPath : path.dirname(localPath);
+    const conflicts: LinkConflict[] = [];
+    let activeFiles = 0;
+    for (const file of this.state.files.filter((entry) => entry.itemId === itemId && !this.state.removedFileIds[entry.id])) {
+      const heads = headsForFile(this.state, file.id);
+      if (heads.length !== 1 || heads[0]!.deleted) continue;
+      const head = heads[0]!;
+      activeFiles += 1;
+      let destination: string;
+      if (item.type === 'file') {
+        destination = path.join(rootDir, path.basename(localPath));
+      } else {
+        destination = path.join(rootDir, ...file.relativePath.split('/'));
+      }
+      try {
+        const stats = await lstat(destination);
+        if (!stats.isFile()) {
+          conflicts.push({
+            relativePath: file.relativePath,
+            localPath: destination,
+            localHash: '',
+            remoteHash: head.contentHash,
+          });
+          continue;
+        }
+        const localHash = hashContent(new Uint8Array(await readFile(destination)));
+        if (localHash !== head.contentHash) {
+          conflicts.push({
+            relativePath: file.relativePath,
+            localPath: destination,
+            localHash,
+            remoteHash: head.contentHash,
+          });
+        }
+      } catch {
+        // Missing local file will simply be downloaded.
+      }
+    }
+    return { itemId, localPath, activeFiles, conflicts };
+  }
+
+  async linkSyncItem(
+    itemId: string,
+    localPathInput: string,
+    options: { onExisting?: 'ask' | 'overwrite' | 'keep_both' | 'skip' } = {},
+  ): Promise<LinkSyncResult> {
+    this.requireUnlocked();
+    const policy = options.onExisting ?? 'ask';
+    const item = this.getItemOrThrow(itemId);
+    const plan = await this.planLinkSyncItem(itemId, localPathInput);
+    if (plan.conflicts.length > 0 && policy === 'ask') {
+      return { needsDecision: true, conflicts: plan.conflicts, item: null };
+    }
+    const localPath = plan.localPath;
+    const rootDir = item.type === 'folder' ? localPath : path.dirname(localPath);
+    const nowIso = this.now().toISOString();
+    const next: ItemRecord = {
+      ...item,
+      localPaths: { ...item.localPaths, [this.state.localDeviceId]: localPath },
+      updatedAt: nowIso,
+    };
+    applyRemoteOp(this.state, { type: 'upsertItem', item: next });
+    this.enqueueRecordJob(itemId, [{ type: 'upsertItem', item: next }]);
+
+    for (const file of this.state.files.filter((entry) => entry.itemId === itemId && !this.state.removedFileIds[entry.id])) {
+      const heads = headsForFile(this.state, file.id);
+      if (heads.length !== 1 || heads[0]!.deleted) continue;
+      const head = heads[0]!;
+      const destination = path.join(rootDir, ...file.relativePath.split('/'));
+      let existing = false;
+      let existingHash: string | null = null;
+      try {
+        const stats = await lstat(destination);
+        if (stats.isFile()) {
+          existing = true;
+          existingHash = hashContent(new Uint8Array(await readFile(destination)));
+        }
+      } catch {
+        existing = false;
+      }
+      if (existing && existingHash !== head.contentHash) {
+        if (policy === 'overwrite') {
+          await this.writeSyncFileContent(item, file, head, destination);
+          this.state.localHeadByFile[file.id] = head.id;
+        } else if (policy === 'keep_both') {
+          const ext = path.extname(destination);
+          const base = path.basename(destination, ext);
+          let index = 1;
+          let copy = path.join(path.dirname(destination), `${base} (local copy ${index})${ext}`);
+          while (existsSync(copy)) {
+            index += 1;
+            copy = path.join(path.dirname(destination), `${base} (local copy ${index})${ext}`);
+          }
+          await rename(destination, copy);
+          await this.writeSyncFileContent(item, file, head, destination);
+          this.state.localHeadByFile[file.id] = head.id;
+        } else {
+          // Keep the existing local file untouched. Its localHead stays unset
+          // so a later local edit becomes a conflict/merge rather than an
+          // overwrite; remote content is not forced over it.
+          delete this.state.localHeadByFile[file.id];
+        }
+      } else {
+        this.state.localHeadByFile[file.id] = head.id;
+        if (!existing) await this.writeSyncFileContent(item, file, head, destination);
+      }
+    }
+    await this.persist();
+    await this.processQueue().catch(() => undefined);
+    await this.startWatcherForItem(next);
+    return { needsDecision: false, conflicts: plan.conflicts, item: this.toItemView(next) };
   }
 
   private async resolveSyncConflicts(): Promise<void> {
@@ -2954,6 +3101,10 @@ export class ElfSyncEngine extends EventEmitter {
     await this.processQueue().catch(() => undefined);
     // If still queued (offline), wait for a later retry; local file is not
     // updated until the record is committed.
+    const committed = this.state.versions.some((entry) => entry.id === version.id);
+    if (committed && this.isSyncLinkedHere(item)) {
+      await this.materializeSyncFile(item, file).catch(() => undefined);
+    }
     return job.version ?? null;
   }
 
@@ -3085,16 +3236,16 @@ export class ElfSyncEngine extends EventEmitter {
       const active = heads.filter((head) => !head.deleted);
       const deleted = heads.filter((head) => head.deleted);
       if (active.length > 0 && deleted.length > 0) {
-        const ours = heads.find((head) => head.id === this.state.localHeadByFile[file.id]) ?? heads[0]!;
-        const theirs = active[0]!;
+        // The edited version stays kept; the user decides whether to keep it
+        // or accept the deletion.
         results.push({
           file,
           item,
           heads,
           base: findCommonBase(versions, heads),
           kind: 'delete-edit',
-          ours,
-          theirs,
+          ours: active[0]!,
+          theirs: deleted[0]!,
         });
         continue;
       }
@@ -3955,6 +4106,7 @@ export class ElfSyncEngine extends EventEmitter {
       device: this.state.devices[this.state.localDeviceId] ?? null,
       items: this.getItems(),
       conflicts: this.getConflicts(),
+      linkableSyncItems: this.getLinkableSyncItems(),
       restore: [],
       activity: this.getActivity(),
       settings: this.getSettings(),

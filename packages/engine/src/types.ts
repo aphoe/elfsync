@@ -301,6 +301,34 @@ export interface ConflictResolutionRequest {
   content?: string;
 }
 
+export interface LinkableSyncItem {
+  itemId: string;
+  name: string;
+  remoteBase: string;
+  fileCount: number;
+  ownerDeviceName: string;
+}
+
+export interface LinkConflict {
+  relativePath: string;
+  localPath: string;
+  localHash: string;
+  remoteHash: string;
+}
+
+export interface LinkSyncPlan {
+  itemId: string;
+  localPath: string;
+  activeFiles: number;
+  conflicts: LinkConflict[];
+}
+
+export interface LinkSyncResult {
+  needsDecision: boolean;
+  conflicts: LinkConflict[];
+  item: ItemView | null;
+}
+
 export interface RestoreBrowseEntry {
   fileId: string;
   itemId: string;
@@ -391,6 +419,7 @@ export interface EngineSnapshot {
   device: DeviceRecord | null;
   items: ItemView[];
   conflicts: ConflictSummary[];
+  linkableSyncItems: LinkableSyncItem[];
   restore: RestoreBrowseEntry[];
   activity: ActivityEvent[];
   settings: Settings;
