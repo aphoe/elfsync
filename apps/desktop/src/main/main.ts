@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, powerMonitor, safeStorage, shell, Tray, utilityProcess, type UtilityProcess } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, net, Notification, powerMonitor, safeStorage, shell, Tray, utilityProcess, type UtilityProcess } from 'electron';
 import { autoUpdater } from 'electron-updater';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import os from 'node:os';
@@ -284,6 +284,9 @@ async function setupGoogleOAuth(): Promise<void> {
       openExternal: async (url) => {
         await shell.openExternal(url);
       },
+      // Chromium's network stack honours Windows proxy settings, so the token
+      // exchange is not slower than the browser sign-in that just completed.
+      fetchImpl: (input, init) => net.fetch(input as string, init),
     });
     googleConfigured = true;
   } catch {

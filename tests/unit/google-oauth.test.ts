@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { connect, type Socket } from 'node:net';
 import { describe, expect, it } from 'vitest';
 import {
   DRIVE_FILE_SCOPE,
@@ -150,6 +151,125 @@ describe('Google OAuth for installed apps', () => {
     expect(revokeCalled).toBe(true);
     expect(store.saved).toBeNull();
     await expect(oauth.getAccessToken()).rejects.toMatchObject({ code: 'unauthorized' });
+  });
+
+  it('returns promptly after the browser page loads even when a connection is kept alive', async () => {
+    const heldSockets: Socket[] = [];
+    const oauth = new GoogleOAuth({
+      client: { clientId: 'client-123' },
+      fetchImpl: async () =>
+        new Response(
+          JSON.stringify({
+            access_token: 'access-fast',
+            refresh_token: 'refresh-fast',
+            expires_in: 3600,
+            token_type: 'Bearer',
+            scope: DRIVE_FILE_SCOPE,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      openExternal: async (url) => {
+        const parsed = new URL(url);
+        const redirect = new URL(parsed.searchParams.get('redirect_uri')!);
+        const state = parsed.searchParams.get('state')!;
+        const socket = connect(Number(redirect.port), '127.0.0.1');
+        heldSockets.push(socket);
+        await new Promise<void>((resolve, reject) => {
+          socket.once('connect', () => resolve());
+          socket.once('error', reject);
+        });
+        // Simulate a browser that keeps the HTTP/1.1 connection open after
+        // receiving the "ElfSync is signed in" page.
+        const received = new Promise<void>((resolve, reject) => {
+          let data = '';
+          socket.on('data', (chunk) => {
+            data += chunk.toString('utf8');
+            if (data.includes('ElfSync is signed in')) resolve();
+          });
+          socket.once('error', reject);
+        });
+        socket.write(
+          `GET /?code=auth-code-keepalive&state=${encodeURIComponent(state)} HTTP/1.1\r\n` +
+            `Host: 127.0.0.1:${redirect.port}\r\n` +
+            'Connection: keep-alive\r\n\r\n',
+        );
+        await received;
+      },
+    });
+
+    const socketClosed = new Promise<void>((resolve) => {
+      const held = heldSockets[0];
+      if (!held || held.destroyed) resolve();
+      else held.once('close', () => resolve());
+    });
+    const started = Date.now();
+    const tokens = await oauth.signIn();
+    const elapsed = Date.now() - started;
+    expect(tokens.accessToken).toBe('access-fast');
+    expect(elapsed).toBeLessThan(1000);
+    await Promise.race([
+      socketClosed,
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error('callback socket stayed open')), 1000)),
+    ]);
+    for (const socket of heldSockets) socket.destroy();
+  });
+
+  it('shows the browser success page only after token exchange so the app and page update together', async () => {
+    const exchangeDelayMs = 400;
+    let exchangeFinishedAt = 0;
+    let pageShownAt = 0;
+    const oauth = new GoogleOAuth({
+      client: { clientId: 'client-123' },
+      fetchImpl: async () => {
+        await new Promise((resolve) => setTimeout(resolve, exchangeDelayMs));
+        exchangeFinishedAt = Date.now();
+        return new Response(
+          JSON.stringify({
+            access_token: 'access-slow',
+            refresh_token: 'refresh-slow',
+            expires_in: 3600,
+            token_type: 'Bearer',
+            scope: DRIVE_FILE_SCOPE,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      },
+      openExternal: async (url) => {
+        const parsed = new URL(url);
+        const callback = new URL(parsed.searchParams.get('redirect_uri')!);
+        callback.searchParams.set('code', 'auth-code-slow');
+        callback.searchParams.set('state', parsed.searchParams.get('state')!);
+        void fetch(callback.toString())
+          .then((response) => response.text())
+          .then((text) => {
+            if (text.includes('ElfSync is signed in')) pageShownAt = Date.now();
+          });
+      },
+    });
+
+    const signInPromise = oauth.signIn();
+    // The callback has reached the local server and token exchange is still in flight.
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    const pageShownBeforeExchangeFinished = pageShownAt > 0;
+
+    const tokens = await signInPromise;
+    const appDoneAt = Date.now();
+    expect(tokens.accessToken).toBe('access-slow');
+    expect(exchangeFinishedAt).toBeGreaterThan(0);
+    expect(pageShownBeforeExchangeFinished).toBe(false);
+    await Promise.race([
+      new Promise<void>((resolve) => {
+        const timer = setInterval(() => {
+          if (pageShownAt > 0) {
+            clearInterval(timer);
+            resolve();
+          }
+        }, 10);
+      }),
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error('success page never arrived')), 1000)),
+    ]);
+    expect(pageShownAt).toBeGreaterThanOrEqual(exchangeFinishedAt);
+    expect(Math.abs(pageShownAt - appDoneAt)).toBeLessThan(300);
   });
 
   it('rejects a callback whose state does not match', async () => {

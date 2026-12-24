@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { createServer, type Server } from 'node:http';
+import { createServer, type Server, type ServerResponse } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
 import { StorageError } from './types';
@@ -206,6 +206,21 @@ export function createPkcePair(): { verifier: string; challenge: string } {
   return { verifier, challenge };
 }
 
+function sendOAuthPage(response: ServerResponse, status: number, html: string): Promise<void> {
+  return new Promise((resolve) => {
+    if (response.writableEnded || response.destroyed) {
+      resolve();
+      return;
+    }
+    response.writeHead(status, {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'no-store',
+      Connection: 'close',
+    });
+    response.end(html, () => resolve());
+  });
+}
+
 function decodeIdTokenClaims(idToken: string | undefined): { email?: string; name?: string } {
   if (!idToken) return {};
   try {
@@ -291,7 +306,7 @@ export class GoogleOAuth {
     authUrl.searchParams.set('code_challenge', challenge);
     authUrl.searchParams.set('code_challenge_method', 'S256');
 
-    const callback = new Promise<{ code: string }>((resolve, reject) => {
+    const callback = new Promise<{ code: string; response: ServerResponse }>((resolve, reject) => {
       const timer = setTimeout(() => {
         reject(new GoogleOAuthError('timeout', 'Google sign-in timed out'));
       }, this.signInTimeoutMs);
@@ -300,77 +315,112 @@ export class GoogleOAuth {
         try {
           const url = new URL(req.url ?? '/', redirectUri);
           if (url.pathname !== '/') {
-            res.writeHead(404);
+            res.writeHead(404, { Connection: 'close' });
             res.end('Not found');
             return;
           }
           const returnedState = url.searchParams.get('state');
           const error = url.searchParams.get('error');
           const code = url.searchParams.get('code');
-          if (error) {
-            res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-            res.end(
-              buildOAuthResultPage(
-                'cancelled',
-                'Sign-in cancelled',
-                'You can close this tab and return to ElfSync.',
-              ),
-            );
+          const failWithPage = (
+            status: number,
+            oauthError: GoogleOAuthError,
+            kind: 'cancelled' | 'error',
+            title: string,
+            message: string,
+          ): void => {
             clearTimeout(timer);
-            reject(new GoogleOAuthError('access_denied', 'Google sign-in was cancelled or denied'));
+            void sendOAuthPage(res, status, buildOAuthResultPage(kind, title, message)).finally(() => {
+              reject(oauthError);
+            });
+          };
+          if (error) {
+            failWithPage(
+              200,
+              new GoogleOAuthError('access_denied', 'Google sign-in was cancelled or denied'),
+              'cancelled',
+              'Sign-in cancelled',
+              'You can close this tab and return to ElfSync.',
+            );
             return;
           }
           if (!returnedState || returnedState !== state) {
-            res.writeHead(400, { 'Content-Type': 'text/html; charset=utf-8' });
-            res.end(
-              buildOAuthResultPage(
-                'error',
-                'Sign-in state did not match',
-                'Return to ElfSync and try again.',
-              ),
+            failWithPage(
+              400,
+              new GoogleOAuthError('state_mismatch', 'Google sign-in state did not match'),
+              'error',
+              'Sign-in state did not match',
+              'Return to ElfSync and try again.',
             );
-            clearTimeout(timer);
-            reject(new GoogleOAuthError('state_mismatch', 'Google sign-in state did not match'));
             return;
           }
           if (!code) {
-            res.writeHead(400, { 'Content-Type': 'text/html; charset=utf-8' });
-            res.end(
-              buildOAuthResultPage(
-                'error',
-                'Missing authorization code',
-                'Return to ElfSync and try again.',
-              ),
+            failWithPage(
+              400,
+              new GoogleOAuthError('token_exchange_failed', 'Google did not return an authorization code'),
+              'error',
+              'Missing authorization code',
+              'Return to ElfSync and try again.',
             );
-            clearTimeout(timer);
-            reject(new GoogleOAuthError('token_exchange_failed', 'Google did not return an authorization code'));
             return;
           }
-          res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-          res.end(
-            buildOAuthResultPage(
-              'success',
-              'ElfSync is signed in',
-              'You can close this tab and return to ElfSync.',
-            ),
-          );
+          // Keep the browser response open until the token exchange and secure
+          // save finish, then show the success page and return to the UI at the
+          // same moment. The old flow showed "signed in" before the app had
+          // tokens, making the UI appear to lag behind the browser.
           clearTimeout(timer);
-          resolve({ code });
+          resolve({ code, response: res });
         } catch {
-          res.writeHead(400);
+          res.writeHead(400, { Connection: 'close' });
           res.end('Bad request');
         }
       });
     });
 
+    let pendingResponse: ServerResponse | null = null;
     try {
-      await this.openExternal(authUrl.toString());
-      const { code } = await callback;
-      const tokens = await this.exchangeCode(code, verifier, redirectUri);
+      let launchFailed: ((error: unknown) => void) | null = null;
+      const launchError = new Promise<never>((_, reject) => {
+        launchFailed = reject;
+      });
+      const launch = this.openExternal(authUrl.toString());
+      launch.catch((error) => {
+        launchFailed?.(error);
+      });
+      const pending = await Promise.race([callback, launchError]);
+      pendingResponse = pending.response;
+      const tokens = await this.exchangeCode(pending.code, verifier, redirectUri);
       await this.saveTokens(tokens);
+      await sendOAuthPage(
+        pendingResponse,
+        200,
+        buildOAuthResultPage(
+          'success',
+          'ElfSync is signed in',
+          'You can close this tab and return to ElfSync.',
+        ),
+      );
+      pendingResponse = null;
       return tokens;
+    } catch (error) {
+      if (pendingResponse) {
+        const failedResponse = pendingResponse;
+        pendingResponse = null;
+        await sendOAuthPage(
+          failedResponse,
+          500,
+          buildOAuthResultPage(
+            'error',
+            'Could not finish signing in',
+            'Return to ElfSync and try again.',
+          ),
+        ).catch(() => undefined);
+      }
+      throw error;
     } finally {
-      await new Promise<void>((resolve) => server.close(() => resolve()));
+      const closed = new Promise<void>((resolve) => server.close(() => resolve()));
+      server.closeAllConnections?.();
+      await closed;
     }
   }
 
