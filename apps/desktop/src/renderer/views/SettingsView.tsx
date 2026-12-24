@@ -149,10 +149,27 @@ export function SettingsView({
       showToast({
         tone: 'info',
         title: 'Signed out of Google',
-        body: 'Queued changes stay on this computer. Sign in again to resume uploads.',
+        body: 'Queued changes stay on this computer. Connect again to resume uploads.',
       });
     } catch (err) {
       showToast({ tone: 'error', title: 'Could not sign out', body: errorText(err) });
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const connectGoogle = async (): Promise<void> => {
+    setAuthBusy(true);
+    try {
+      const next = await invoke<AuthStatus>('auth.signIn');
+      onAuthChange(next);
+      showToast({
+        tone: 'success',
+        title: 'Google Drive connected',
+        body: next.account.email ?? next.account.name ?? 'Your backup folder is ready.',
+      });
+    } catch (err) {
+      showToast({ tone: 'error', title: 'Could not connect Google Drive', body: errorText(err) });
     } finally {
       setAuthBusy(false);
     }
@@ -288,6 +305,10 @@ export function SettingsView({
 
   const destinationName =
     snapshot.vault?.destination === 'google-drive' ? 'Google Drive' : 'Test Drive (local fake)';
+  const destinationDescription =
+    snapshot.vault?.destination === 'google-drive'
+      ? 'Your encrypted backup lives in Google Drive. ElfSync can only use the backup folder it creates for you.'
+      : 'This build is using the local fake Drive for testing.';
 
   return (
     <div className="view view--settings" data-testid="settings-view">
@@ -299,10 +320,7 @@ export function SettingsView({
                 <h3>
                   <UserRound size={18} /> Account & destination
                 </h3>
-                <p>
-                  {destinationName} is the backup destination. ElfSync only requests access to its
-                  own folder with the <code>drive.file</code> scope.
-                </p>
+                <p>{destinationDescription}</p>
               </div>
             </div>
             <div className="account-panel">
@@ -314,15 +332,15 @@ export function SettingsView({
                   {auth.signedIn
                     ? auth.account.name ?? auth.account.email ?? 'Google Drive connected'
                     : googleConfigured || testMode
-                      ? 'Not signed in'
-                      : 'Google sign-in is not configured'}
+                      ? 'Not connected to Google Drive'
+                      : 'Google Drive isn’t available'}
                 </strong>
                 <span>
                   {auth.signedIn
                     ? auth.account.email ?? `${destinationName} · ${snapshot.folderName}`
                     : googleConfigured || testMode
-                      ? 'Sign in to resume uploads. Queued changes stay on this computer.'
-                      : 'Add google-client.json with a Desktop OAuth client, then restart ElfSync. See README.md.'}
+                      ? 'Connect Google Drive to keep using your backup folder.'
+                      : 'See README.md → Google setup if you built ElfSync yourself.'}
                 </span>
               </div>
               {auth.signedIn ? (
@@ -336,8 +354,19 @@ export function SettingsView({
                   {authBusy ? <Spinner size={14} /> : <LogOut size={15} />} Sign out
                 </button>
               ) : googleConfigured || testMode ? (
-                <span className="pill pill--warn">Signed out</span>
-              ) : null}
+                <button
+                  type="button"
+                  className="btn btn--primary btn--sm"
+                  data-testid="settings-sign-in"
+                  disabled={authBusy}
+                  onClick={() => void connectGoogle()}
+                >
+                  {authBusy ? <Spinner size={14} /> : <Cloud size={15} />}{' '}
+                  {authBusy ? 'Waiting for Google…' : 'Connect Google Drive'}
+                </button>
+              ) : (
+                <span className="pill pill--warn">Unavailable</span>
+              )}
             </div>
             <div className="settings-meta-row">
               <span>

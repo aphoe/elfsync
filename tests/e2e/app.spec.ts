@@ -68,9 +68,7 @@ async function finishNewBackupSetup(
   await expect(page.getByTestId('setup-welcome')).toBeVisible();
   await page.getByTestId('start-new-backup').click();
   await page.getByTestId('sign-in-button').click();
-  await expect(page.getByTestId('signed-in-account')).toBeVisible();
-  await page.getByTestId('signin-continue').click();
-  await page.getByTestId('folder-continue').click();
+  await expect(page.getByTestId('password-step')).toBeVisible();
   await page.getByTestId('password').fill(password);
   await page.getByTestId('password-confirm').fill(password);
   await page.getByTestId('create-vault').click();
@@ -140,6 +138,52 @@ test('shows a splash screen on launch and then reveals the main window', async (
     await expect.poll(() => splash?.isClosed() ?? true, { timeout: 15_000 }).toBe(true);
   } finally {
     if (electronApp) await electronApp.close().catch(() => undefined);
+    await rm(root, { recursive: true, force: true, maxRetries: 8, retryDelay: 80 }).catch(() => undefined);
+  }
+});
+
+test('restore mode connects with one click and advances straight to unlock', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'elfsync-e2e-restore-signin-'));
+  const context = {
+    root,
+    workspace: path.join(root, 'workspace'),
+    folder: path.join(root, 'workspace', 'docs'),
+    fakeDriveDir: path.join(root, 'fake-drive'),
+    profileDir: path.join(root, 'profile'),
+    userDataDir: path.join(root, 'user-data'),
+    queueFile: path.join(root, 'dialog-queue.json'),
+  };
+  let app: E2EContext | null = null;
+  let seed: ElfSyncEngine | null = null;
+  try {
+    seed = new ElfSyncEngine({
+      profileDir: path.join(root, 'seed-profile'),
+      storage: new FakeDriveAdapter({ rootDir: context.fakeDriveDir }),
+      deviceName: 'SEED-PC',
+      kdfOverrides: FAST_KDF,
+      queueTickMs: 20,
+      retryBaseMs: 20,
+      retryMaxMs: 100,
+    });
+    await seed.init();
+    await seed.setupNewVault({ password: PASSWORD, destination: 'fake-drive' });
+    await seed.shutdown();
+    seed = null;
+
+    app = await launch(context);
+    await expect(app.page.getByTestId('setup-welcome')).toBeVisible();
+    await app.page.getByTestId('restore-existing').click();
+    await expect(app.page.getByTestId('signin-step')).toBeVisible();
+    await expect(app.page.getByTestId('sign-in-button')).toHaveText('Connect Google Drive');
+    await app.page.getByTestId('sign-in-button').click();
+    await expect(app.page.getByTestId('restore-unlock-step')).toBeVisible({ timeout: 15_000 });
+    await expect(app.page.getByTestId('signin-continue')).toHaveCount(0);
+    await app.page.getByTestId('restore-unlock-input').fill(PASSWORD);
+    await app.page.getByTestId('restore-unlock-button').click();
+    await expect(app.page.getByTestId('restore-view')).toBeVisible({ timeout: 15_000 });
+  } finally {
+    if (seed) await seed.shutdown().catch(() => undefined);
+    if (app) await app.electronApp.close().catch(() => undefined);
     await rm(root, { recursive: true, force: true, maxRetries: 8, retryDelay: 80 }).catch(() => undefined);
   }
 });
@@ -235,9 +279,16 @@ test('ElfSync Electron app: setup, backup, restore, Sync conflict merge view and
     await page.getByTestId('setup-welcome').screenshot({ path: path.join(process.cwd(), 'test-results', 'screenshots', 'shot-welcome.png') });
     await page.getByTestId('start-new-backup').click();
     await expect(page.getByTestId('signin-step')).toBeVisible();
+    await expect(page.getByTestId('signin-step')).not.toContainText('google-client.json');
+    await expect(page.getByTestId('signin-step')).not.toContainText('drive.file');
+    await expect(page.getByTestId('signin-step')).not.toContainText('OAuth');
+    await expect(page.getByTestId('signin-step')).not.toContainText('default browser');
+    await expect(page.getByTestId('sign-in-button')).toHaveText('Connect Google Drive');
     await page.getByTestId('sign-in-button').click();
-    await expect(page.getByTestId('signed-in-account')).toBeVisible();
-    await page.getByTestId('signin-continue').click();
+    // Browser sign-in advances straight to the password step with the default folder.
+    await expect(page.getByTestId('password-step')).toBeVisible();
+    await expect(page.getByTestId('chosen-folder')).toContainText('ElfSync');
+    await page.getByTestId('change-folder').click();
     await expect(page.getByTestId('folder-step')).toBeVisible();
     await expect(page.getByTestId('folder-name')).toHaveValue('ElfSync');
     await page.getByTestId('folder-continue').click();
@@ -383,7 +434,15 @@ test('ElfSync Electron app: setup, backup, restore, Sync conflict merge view and
     await page.getByTestId('setting-max-size').fill('25');
     await page.getByTestId('save-settings').click();
     await expect(page.getByText('Settings are up to date')).toBeVisible();
+    await expect(page.getByTestId('settings-view')).not.toContainText('drive.file');
+    await expect(page.getByTestId('settings-view')).not.toContainText('google-client.json');
     await page.getByTestId('settings-view').screenshot({ path: path.join(process.cwd(), 'test-results', 'screenshots', 'shot-settings.png') });
+    // Settings can reconnect Google Drive with one button.
+    await page.getByTestId('sign-out').click();
+    await expect(page.getByTestId('settings-sign-in')).toBeVisible();
+    await expect(page.getByTestId('settings-sign-in')).toContainText('Connect Google Drive');
+    await page.getByTestId('settings-sign-in').click();
+    await expect(page.getByTestId('sign-out')).toBeVisible();
     const snapshot = await page.evaluate(async () => {
       const api = (window as unknown as {
         elfsync: { invoke: (m: string, p?: unknown) => Promise<{ settings?: { maxFileSizeBytes?: number } }> };

@@ -14,9 +14,10 @@ recovery key) and gets the files back.
 ## What is included
 
 - **Setup and restore wizard** — start a new encrypted backup or restore an
-  existing one, with Google sign-in through the system browser, a confirmed
-  Drive folder name, password rules, and a recovery key that must be saved and
-  re-typed before setup continues.
+  existing one, with a one-click Google Drive connection (sign-in opens in the
+  system browser and continues automatically), an optional Drive folder name
+  (default `ElfSync`), password rules, and a recovery key that must be saved
+  and re-typed before setup continues.
 - **Backup engine** — chokidar watcher, 2-second quiet period, SHA-256 duplicate
   suppression, persistent encrypted upload queue, startup/sleep/hourly
   reconciliation, atomic-save detection, ignore rules, locked-file retries,
@@ -133,19 +134,26 @@ gets access to the rest of the user's Drive.
    each authorization and refresh token expires after **7 days**; publish the
    app as **In production** before relying on it for real backups.
 3. Create an OAuth client of type **Desktop app** and download its JSON.
-4. Save the JSON as `google-client.json`:
-   - for `npm run test:drive`, in the project root (it is gitignored; never
-     commit it);
-   - for the installed app, in the app's data folder
-     (`%APPDATA%\ElfSync\google-client.json`), next to the executable, in
-     `resources\`, or point `ELS_GOOGLE_CLIENT_JSON` at it.
-5. Start ElfSync, choose **Start a new backup**, and continue with Google. The
-   default browser opens `accounts.google.com`; after approval the browser
-   redirects to a temporary `http://127.0.0.1:<port>` listener in the app. The
-   code is exchanged with PKCE S256 and the refresh token is stored encrypted
-   with Electron `safeStorage`.
-6. Confirm the Drive folder name (default `ElfSync`). ElfSync creates it in My
-   Drive and stores everything inside it.
+4. Save the JSON as `google-client.json` in the project root (it is gitignored;
+   never commit it). `npm run build` and `npm run dist:win` embed it into
+   `dist-electron/google-client.json`, which the installer packages inside the
+   app. Users of the installed app only click **Connect Google Drive** — they
+   never handle a JSON file, project, or scope. A build made without the root
+   file removes any stale embedded copy and shows that Google Drive is
+   unavailable. Explicit overrides still work for self-builders:
+   `ELS_GOOGLE_CLIENT_JSON`, `ELS_GOOGLE_CLIENT_ID`, a `google-client.json` in
+   the app data folder, `resources\`, the working folder or next to the
+   executable (first valid override wins, then the embedded client).
+5. Build and start ElfSync, choose **Start a new backup**, and click
+   **Connect Google Drive**. The browser opens `accounts.google.com`; after
+   approval it redirects to a temporary `http://127.0.0.1:<port>` listener in
+   the app. The code is exchanged with PKCE S256, the refresh token is stored
+   encrypted with Electron `safeStorage`, and the wizard continues automatically
+   to the password step.
+6. The Drive folder defaults to `ElfSync` and is no longer a separate required
+   step. The password step shows the chosen folder with a **Change** link if a
+   different name is wanted. ElfSync creates the folder in Google Drive and
+   stores everything inside it.
 
 **Open-source setup trap:** Google Drive file access belongs to the Google
 project that created the files. Official releases should all use one project
@@ -171,8 +179,10 @@ real Drive adapter, and deletes only the test folders it created. Without
 ## First run
 
 1. Choose **Start a new backup** or **Restore an existing one**.
-2. Sign in to Google in the default browser and return to the app.
-3. Confirm the Drive folder name; ElfSync creates the folder.
+2. Click **Connect Google Drive** and finish sign-in in the browser window that
+   opens. ElfSync continues automatically when you return.
+3. Keep the default `ElfSync` Drive folder, or use **Change** on the password
+   step to pick another name.
 4. Set an encryption password of at least 12 characters. The screen states that
    nobody can reset it.
 5. Save the recovery key as a file, print it, or both. The key is displayed as

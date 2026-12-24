@@ -50,7 +50,7 @@ type Step =
   | 'find'
   | 'unlock';
 
-const BACKUP_STEPS = ['Sign in', 'Folder', 'Password', 'Recovery key', 'First file'];
+const BACKUP_STEPS = ['Sign in', 'Password', 'Recovery key', 'First file'];
 const RESTORE_STEPS = ['Sign in', 'Find backup', 'Unlock'];
 
 function normalizeRecoverySuffix(value: string): string {
@@ -98,13 +98,12 @@ export function SetupWizard({
         case 'signin':
           return 0;
         case 'folder':
-          return 1;
         case 'password':
-          return 2;
+          return 1;
         case 'recovery':
-          return 3;
+          return 2;
         case 'add':
-          return 4;
+          return 3;
         default:
           return 0;
       }
@@ -132,27 +131,9 @@ export function SetupWizard({
     }
   };
 
-  const handleSignIn = async (): Promise<void> => {
-    setBusy(true);
-    setError(null);
-    try {
-      const next = await invoke<AuthStatus>('auth.signIn');
-      onAuthChange(next);
-      showToast({
-        tone: 'success',
-        title: 'Signed in',
-        body: next.account.email ?? next.account.name ?? 'Google Drive is connected',
-      });
-    } catch (err) {
-      setError(errorText(err));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const continueFromSignIn = async (): Promise<void> => {
+  const advanceAfterSignIn = async (): Promise<void> => {
     if (mode === 'backup') {
-      setStep('folder');
+      setStep('password');
       return;
     }
     setStep('find');
@@ -162,6 +143,25 @@ export function SetupWizard({
       const doc = await invoke<VaultDocument>('loadVaultFromRemote');
       setVaultDoc(doc);
       setStep('unlock');
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSignIn = async (): Promise<void> => {
+    setBusy(true);
+    setError(null);
+    try {
+      const next = await invoke<AuthStatus>('auth.signIn');
+      onAuthChange(next);
+      showToast({
+        tone: 'success',
+        title: 'Google Drive connected',
+        body: next.account.email ?? next.account.name ?? 'Your backup folder is ready.',
+      });
+      await advanceAfterSignIn();
     } catch (err) {
       setError(errorText(err));
     } finally {
@@ -343,7 +343,7 @@ export function SetupWizard({
               </span>
               <div>
                 <strong>Only its own Drive folder</strong>
-                <span>ElfSync asks for drive.file access — never your whole Drive.</span>
+                <span>ElfSync can only use the backup folder it creates — never the rest of your Drive.</span>
               </div>
             </li>
             <li>
@@ -435,11 +435,11 @@ export function SetupWizard({
 
           {step === 'signin' && (
             <section className="setup-card" data-testid="signin-step">
-              <span className="eyebrow">Step 1 · Backup destination</span>
+              <span className="eyebrow">Step 1 · Google Drive</span>
               <h2>Connect Google Drive</h2>
               <p className="lede">
-                Sign in through your default browser. ElfSync receives its own private folder and
-                never sees the rest of your Drive.
+                Click below to connect Google Drive. A browser window opens so you can sign in
+                safely; when you’re done, ElfSync continues automatically.
               </p>
               {testMode && (
                 <div className="callout callout--mint">
@@ -454,11 +454,10 @@ export function SetupWizard({
                 <div className="callout callout--warn">
                   <KeyRound size={18} />
                   <div>
-                    <strong>Google sign-in isn’t configured on this computer yet</strong>
+                    <strong>Google Drive isn’t available in this build</strong>
                     <span>
-                      Create a Desktop app OAuth client in Google Cloud with the
-                      <code> drive.file </code> scope, save its JSON as <code>google-client.json</code> in
-                      the ElfSync data folder, then restart ElfSync. See README.md → Google setup.
+                      If you installed ElfSync from someone else, ask them for a build with Google
+                      Drive enabled. If you built it yourself, see README.md → Google setup.
                     </span>
                   </div>
                 </div>
@@ -482,7 +481,7 @@ export function SetupWizard({
                   onClick={() => void handleSignIn()}
                 >
                   {busy ? <Spinner size={17} /> : <Cloud size={18} />}
-                  Sign in with Google
+                  {busy ? 'Waiting for Google sign-in…' : 'Connect Google Drive'}
                 </button>
               )}
               <FieldError>{error}</FieldError>
@@ -492,7 +491,7 @@ export function SetupWizard({
                   className="btn btn--primary btn--lg btn--full"
                   data-testid="signin-continue"
                   disabled={busy}
-                  onClick={() => void continueFromSignIn()}
+                  onClick={() => void advanceAfterSignIn()}
                 >
                   {busy ? <Spinner size={17} /> : <ArrowRight size={18} />}
                   {mode === 'backup' ? 'Continue' : 'Find my backup'}
@@ -508,16 +507,17 @@ export function SetupWizard({
 
           {step === 'folder' && (
             <section className="setup-card" data-testid="folder-step">
-              <span className="eyebrow">Step 2 · Drive folder</span>
-              <h2>Confirm your backup folder</h2>
+              <span className="eyebrow">Optional · Drive folder</span>
+              <h2>Name your backup folder</h2>
               <p className="lede">
-                ElfSync creates one folder in your Google Drive and keeps everything inside it.
+                Your encrypted backup lives in its own folder in Google Drive. ElfSync can only use
+                this folder. Most people can keep the name ElfSync.
               </p>
               <label className="field">
-                <span className="field__label">Folder name in My Drive</span>
+                <span className="field__label">Folder name in Google Drive</span>
                 <div className="input-with-prefix">
                   <span className="input-with-prefix__prefix">
-                    <Folder size={16} /> My Drive /
+                    <Folder size={16} /> Google Drive /
                   </span>
                   <input
                     data-testid="folder-name"
@@ -540,10 +540,10 @@ export function SetupWizard({
                 disabled={!folderName.trim()}
                 onClick={() => setStep('password')}
               >
-                Continue <ArrowRight size={17} />
+                Use this folder <ArrowRight size={17} />
               </button>
               <div className="setup-card__back">
-                <button type="button" className="link-btn" onClick={() => setStep('signin')}>
+                <button type="button" className="link-btn" onClick={() => setStep('password')}>
                   <ArrowLeft size={15} /> Back
                 </button>
               </div>
@@ -552,12 +552,25 @@ export function SetupWizard({
 
           {step === 'password' && (
             <section className="setup-card" data-testid="password-step">
-              <span className="eyebrow">Step 3 · Encryption password</span>
+              <span className="eyebrow">Step 2 · Encryption password</span>
               <h2>Set your encryption password</h2>
               <p className="lede">
                 This password unlocks your files. ElfSync never stores or sends it, and nobody can
                 reset it for you.
               </p>
+              <div className="setup-folder-choice" data-testid="chosen-folder">
+                <span>
+                  <Folder size={15} /> Google Drive folder: <strong>{folderName.trim() || 'ElfSync'}</strong>
+                </span>
+                <button
+                  type="button"
+                  className="link-btn"
+                  data-testid="change-folder"
+                  onClick={() => setStep('folder')}
+                >
+                  Change
+                </button>
+              </div>
               <label className="field">
                 <span className="field__label">Password</span>
                 <input
@@ -608,7 +621,7 @@ export function SetupWizard({
                 {busy ? 'Creating your encrypted vault…' : 'Create my vault'}
               </button>
               <div className="setup-card__back">
-                <button type="button" className="link-btn" onClick={() => setStep('folder')}>
+                <button type="button" className="link-btn" onClick={() => setStep('signin')}>
                   <ArrowLeft size={15} /> Back
                 </button>
               </div>
@@ -617,7 +630,7 @@ export function SetupWizard({
 
           {step === 'recovery' && (
             <section className="setup-card setup-card--recovery" data-testid="recovery-step">
-              <span className="eyebrow">Step 4 · Recovery key</span>
+              <span className="eyebrow">Step 3 · Recovery key</span>
               <h2>Save your recovery key</h2>
               <p className="lede">
                 This key is the only other way to unlock your backup. ElfSync never emails or
@@ -696,7 +709,7 @@ export function SetupWizard({
 
           {step === 'add' && (
             <section className="setup-card" data-testid="add-step">
-              <span className="eyebrow">Step 5 · First protected item</span>
+              <span className="eyebrow">Step 4 · First protected item</span>
               <h2>Add your first file or folder</h2>
               <p className="lede">
                 Folders include their subfolders. Junk folders like <code>node_modules</code> and{' '}
@@ -774,15 +787,14 @@ export function SetupWizard({
           {step === 'find' && (
             <section className="setup-card" data-testid="find-step">
               <span className="eyebrow">Step 2 · Find your backup</span>
-              <h2>Looking in your Google Drive…</h2>
+              <h2>Looking for your backup in Google Drive…</h2>
               <p className="lede">
-                ElfSync is looking for its folder and <code>vault.json</code> inside the account you
-                just signed in with.
+                ElfSync is checking the account you just connected for your existing backup.
               </p>
               {busy ? (
                 <div className="big-loading">
                   <Spinner size={28} />
-                  <span>Checking the folder…</span>
+                  <span>Checking Google Drive…</span>
                 </div>
               ) : (
                 <>
@@ -790,7 +802,7 @@ export function SetupWizard({
                   <button
                     type="button"
                     className="btn btn--primary btn--lg btn--full"
-                    onClick={() => void continueFromSignIn()}
+                    onClick={() => void advanceAfterSignIn()}
                   >
                     Try again <ArrowRight size={17} />
                   </button>

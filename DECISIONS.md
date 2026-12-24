@@ -269,3 +269,34 @@ process applies startup/tray/safeStorage side effects.
   E2E test; production ignores that variable.
 - E2E and packaged smoke helpers wait for the `index.html` window rather than
   the first window, because the splash window loads before the main window.
+
+## D15 — Simplified Google Drive connection
+
+- Desktop builds embed one Google OAuth client so users never handle
+  `google-client.json`. `scripts/build-main.mjs` copies the gitignored
+  project-root `google-client.json` into `dist-electron/google-client.json`
+  (packaged inside the app); when the root file is absent it removes any stale
+  embedded copy so an installer cannot ship outdated credentials silently.
+  `electron-builder.yml` already includes `dist-electron/**/*`.
+- Main resolves the client in this order: `ELS_GOOGLE_CLIENT_JSON`, user data
+  `google-client.json`, embedded `dist-electron/google-client.json`,
+  `resources\google-client.json`, working-folder `google-client.json`, next to
+  the executable, then `ELS_GOOGLE_CLIENT_ID` as a bare client-ID fallback. A
+  malformed override is skipped so the embedded client still works. Main records
+  the resolved client ID on new vaults via `setupNewVault` and passes it to the
+  Drive adapter.
+- Owner release step: put the Google Cloud Desktop OAuth client JSON at the
+  project root before running `npm run dist:win`. That file is never committed;
+  `npm run verify` uses the fake Drive and still passes without it.
+- Setup UX: browser sign-in advances automatically — backup goes straight to the
+  password step; restore goes straight to finding the vault and the unlock step
+  (with retry on failure). The folder step is optional and opens from the
+  password step's **Change** link; the default folder is `ElfSync`. UI copy
+  avoids `google-client.json`, `OAuth`, `drive.file` and "default browser"
+  jargon. Settings has a real **Connect Google Drive** button when signed out
+  and connected; unavailable builds show a plain message instead of setup
+  instructions.
+- Tests: `tests/unit/google-config.test.ts` covers candidate order, malformed
+  override fallback, env fallback, vault client-ID attachment and build
+  embedding/removal. Playwright E2E covers one-click backup/restore advance,
+  optional folder change, plain copy and Settings reconnect.

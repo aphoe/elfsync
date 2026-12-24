@@ -121,7 +121,7 @@ export function MainShell({
     void runGlobalAction('signin', async () => {
       const next = await invoke<AuthStatus>('auth.signIn');
       onAuthChange(next);
-      showToast({ tone: 'success', title: 'Signed in again', body: 'Queued uploads will continue.' });
+      showToast({ tone: 'success', title: 'Google Drive connected', body: 'Queued uploads will continue.' });
     });
   };
 
@@ -408,8 +408,8 @@ export function MainShell({
               <div className="banner banner--warn" data-testid="banner-signed-out">
                 <CloudOff size={19} />
                 <div>
-                  <strong>You are signed out of Google</strong>
-                  <span>Queued changes stay on this computer until you sign in again.</span>
+                  <strong>Google Drive is disconnected</strong>
+                  <span>Queued changes stay on this computer until you connect again.</span>
                 </div>
                 <button
                   type="button"
@@ -417,7 +417,7 @@ export function MainShell({
                   disabled={actionBusy !== null}
                   onClick={signInAgain}
                 >
-                  <Cloud size={14} /> Sign in
+                  <Cloud size={14} /> Connect Google Drive
                 </button>
               </div>
             )}

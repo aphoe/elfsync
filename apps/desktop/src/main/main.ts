@@ -1,6 +1,5 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, powerMonitor, safeStorage, shell, Tray, utilityProcess, type UtilityProcess } from 'electron';
 import { autoUpdater } from 'electron-updater';
-import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -8,11 +7,11 @@ import { LICENSE_NAME, APP_NAME, APP_TAGLINE, SOURCE_URL } from '../../../../pac
 import {
   GoogleOAuth,
   GoogleOAuthError,
-  loadGoogleClientConfig,
   type GoogleTokenSet,
   type GoogleTokenStore,
 } from '../../../../packages/engine/src/storage/google-oauth';
 import type { EngineSnapshot, NotifyEvent } from '../../../../packages/engine/src/types';
+import { attachGoogleClientId, resolveGoogleClientConfig } from './google-config';
 import type {
   AccountStatus,
   AppBootstrap,
@@ -194,6 +193,7 @@ let lastSnapshot: EngineSnapshot | null = null;
 let lastVaultKeyBase64: string | null = null;
 let isQuitting = false;
 let oauth: GoogleOAuth | null = null;
+let oauthClientId: string | undefined;
 let googleConfigured = false;
 let testSignedIn = false;
 let testAccount: AccountStatus = { signedIn: false };
@@ -260,29 +260,24 @@ async function maybeStoreVaultKey(keyBase64: string | null): Promise<void> {
 // Google OAuth (main process owns sign-in and safeStorage)
 // ---------------------------------------------------------------------------
 
-function findGoogleClientJson(): string | null {
-  const candidates = [
-    process.env.ELS_GOOGLE_CLIENT_JSON,
-    path.join(app.getPath('userData'), 'google-client.json'),
-    path.join(process.cwd(), 'google-client.json'),
-    path.join(path.dirname(app.getPath('exe')), 'google-client.json'),
-    app.isPackaged ? path.join(process.resourcesPath, 'google-client.json') : null,
-  ].filter((value): value is string => Boolean(value));
-  for (const candidate of candidates) {
-    if (existsSync(candidate)) return candidate;
-  }
-  return null;
-}
-
 async function setupGoogleOAuth(): Promise<void> {
   if (USE_FAKE_DRIVE) return;
-  const configPath = findGoogleClientJson();
-  if (!configPath) {
+  const client = await resolveGoogleClientConfig({
+    envPath: process.env.ELS_GOOGLE_CLIENT_JSON,
+    envClientId: process.env.ELS_GOOGLE_CLIENT_ID,
+    userDataDir: app.getPath('userData'),
+    bundledDir: __dirname,
+    resourcesDir: app.isPackaged ? process.resourcesPath : undefined,
+    cwd: process.cwd(),
+    execDir: path.dirname(app.getPath('exe')),
+  });
+  if (!client) {
+    oauthClientId = undefined;
     googleConfigured = false;
     return;
   }
   try {
-    const client = await loadGoogleClientConfig(configPath);
+    oauthClientId = client.clientId;
     oauth = new GoogleOAuth({
       client,
       tokenStore: new GoogleTokenFileStore(secureStore),
@@ -341,7 +336,7 @@ function spawnEngine(): void {
       : {
           kind: 'google' as const,
           rootName: INITIAL_ROOT_NAME,
-          ...(process.env.ELS_GOOGLE_CLIENT_ID ? { clientId: process.env.ELS_GOOGLE_CLIENT_ID } : {}),
+          ...(oauthClientId ? { clientId: oauthClientId } : {}),
         },
     deviceName: DEVICE_NAME,
     ...(process.env.ELS_DEVICE_ID ? { deviceId: process.env.ELS_DEVICE_ID } : {}),
@@ -443,10 +438,14 @@ async function handleEngineMessage(raw: unknown): Promise<void> {
     try {
       let result: unknown;
       if (message.method === 'google.getAccessToken') {
-        if (!oauth) throw new GoogleOAuthError('not_configured', 'Google sign-in is not configured');
+        if (!oauth) {
+          throw new GoogleOAuthError('not_configured', 'Google Drive connection is not available in this build');
+        }
         result = await oauth.getAccessToken();
       } else if (message.method === 'google.forceRefresh') {
-        if (!oauth) throw new GoogleOAuthError('not_configured', 'Google sign-in is not configured');
+        if (!oauth) {
+          throw new GoogleOAuthError('not_configured', 'Google Drive connection is not available in this build');
+        }
         result = await oauth.forceRefresh();
       } else {
         throw new Error(`Unknown main callback: ${message.method}`);
@@ -929,7 +928,7 @@ async function handleMainMethod(method: string, params: Record<string, unknown>)
       }
       if (!oauth) {
         throw new Error(
-          'Google sign-in is not configured. Add google-client.json (Desktop app OAuth client) to the ElfSync data folder and restart.',
+          'Google Drive connection is not available in this build. See README.md → Google setup if you built ElfSync yourself.',
         );
       }
       const tokens = await oauth.signIn();
@@ -1055,7 +1054,7 @@ function registerIpc(): void {
       ) {
         result = await handleMainMethod(method, payload);
       } else if (ENGINE_METHODS.has(method)) {
-        result = await callEngine(method, payload);
+        result = await callEngine(method, attachGoogleClientId(method, payload, oauthClientId));
         if (method === 'updateSettings') {
           const snapshot = lastSnapshot;
           if (snapshot) {

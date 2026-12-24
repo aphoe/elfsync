@@ -1,5 +1,6 @@
 import { build } from 'esbuild';
 import { mkdir } from 'node:fs/promises';
+import { embedGoogleClientConfig } from './embed-google-client.mjs';
 
 const shared = {
   bundle: true,
@@ -20,6 +21,10 @@ const shared = {
 
 await mkdir('dist-electron', { recursive: true });
 await mkdir('dist/decrypt-cli', { recursive: true });
+const embeddedGoogleClient = await embedGoogleClientConfig(process.cwd(), 'dist-electron');
+if (embeddedGoogleClient) {
+  console.log('Embedded google-client.json for the bundled Google Drive connection');
+}
 
 await Promise.all([
   build({
