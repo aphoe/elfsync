@@ -7,7 +7,6 @@ import {
   type PutOptions,
   type RootInfo,
   type StorageAdapter,
-  type StorageChange,
   type StorageChangesResult,
   type StorageObject,
 } from './types';
@@ -124,7 +123,7 @@ export class GoogleDriveAdapter implements StorageAdapter {
   readonly kind = 'google-drive';
   readonly capabilities = { move: true, changes: false } as const;
   private readonly tokenProvider: GoogleDriveTokenProvider;
-  private readonly rootName: string;
+  private rootName: string;
   private readonly fetchImpl: typeof fetch;
   private readonly apiBase: string;
   private readonly uploadBase: string;
@@ -139,6 +138,14 @@ export class GoogleDriveAdapter implements StorageAdapter {
     this.apiBase = options.apiBase ?? 'https://www.googleapis.com';
     this.uploadBase = options.uploadBase ?? 'https://www.googleapis.com';
     this.clientId = options.clientId;
+  }
+
+  setRootName(name: string): void {
+    const trimmed = String(name ?? '').trim();
+    if (!trimmed) return;
+    this.rootName = trimmed;
+    this.rootId = null;
+    this.folderCache.clear();
   }
 
   private async authorize(force = false): Promise<string> {

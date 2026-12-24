@@ -168,6 +168,7 @@ export interface ProfileState {
   format: 1;
   localDeviceId: string;
   deviceName: string;
+  folderName?: string;
   settings: Settings;
   vault: {
     document: VaultDocument;
@@ -416,6 +417,7 @@ export interface EngineSnapshot {
     clientId?: string;
   } | null;
   account: AccountInfo;
+  folderName: string;
   device: DeviceRecord | null;
   items: ItemView[];
   conflicts: ConflictSummary[];

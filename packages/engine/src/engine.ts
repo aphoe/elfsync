@@ -4,12 +4,10 @@ import {
   chmod,
   lstat,
   mkdir,
-  open,
   readFile,
   readdir,
   rename,
   rm,
-  stat,
   writeFile,
 } from 'node:fs/promises';
 import path from 'node:path';
@@ -23,7 +21,6 @@ import {
 import {
   decodeBase64,
   encodeBase64,
-  encodeHex,
   generateKey,
   hashContent,
   randomId,
@@ -47,6 +44,7 @@ import {
   unlockVaultWithPassword,
   unlockVaultWithRecoveryKey,
   vaultDocumentToJson,
+  verifyVaultKey,
   VaultError,
   type VaultDocument,
 } from './vault';
@@ -58,34 +56,29 @@ import {
 } from './ignore';
 import { isProbablyText, mergeText } from './merge';
 import {
-  backupDownloadRelativePath,
   conflictCopyRelativePath,
   currentObjectPath,
   deletedObjectPath,
   formatVersionStamp,
   historyObjectPath,
-  mapOriginalRoot,
   normalizeRelativePath,
   originalAbsolutePath,
   remoteBaseForBackup,
   remoteBaseForSync,
   restoreDestination,
   suggestMappedRoot,
-  toPosix,
 } from './paths';
 import {
   applyRemoteOp,
   applyRemoteOps,
-  deriveFileState,
   fileDeletedAtFromHeads,
   findCommonBase,
   getHeads,
   headsForFile,
   selectVersionsToPrune,
-  singleHeadForFile,
   versionsForFile,
 } from './records';
-import { createDefaultState, DiskFullError, isDiskFullError, ProfileStore } from './state';
+import { DiskFullError, isDiskFullError, ProfileStore } from './state';
 import {
   asStorageError,
   moveStorageObject,
@@ -118,7 +111,6 @@ import type {
   ProfileState,
   RemoteOp,
   RestoreBrowseEntry,
-  RestoreConflict,
   RestoreIssue,
   RestoreRequest,
   RestoreRestored,
@@ -183,10 +175,6 @@ function errorCode(error: unknown): string | undefined {
   return (error as { code?: string } | null)?.code;
 }
 
-function basenamePosix(relativePath: string): string {
-  return relativePath.split('/').at(-1) ?? relativePath;
-}
-
 export class ElfSyncEngine extends EventEmitter {
   readonly storage: StorageAdapter;
   readonly store: ProfileStore;
@@ -202,7 +190,7 @@ export class ElfSyncEngine extends EventEmitter {
   private readonly queueTickMs: number;
   private readonly autoStartTimers: boolean;
   private readonly kdfOverrides: { opsLimit?: number; memLimitBytes?: number };
-  private readonly rootName: string;
+  private rootName: string;
   private readonly snapshotEvery: number;
   private readonly testHooks: EngineTestHooks;
 
@@ -275,6 +263,10 @@ export class ElfSyncEngine extends EventEmitter {
     if (this.state.vault) {
       this.vaultDoc = this.state.vault.document;
     }
+    if (this.state.folderName) {
+      this.rootName = this.state.folderName;
+    }
+    this.storage.setRootName?.(this.rootName);
     if (this.options.versionsToKeep !== undefined) {
       this.state.settings.versionsToKeep = this.options.versionsToKeep;
     }
@@ -402,6 +394,7 @@ export class ElfSyncEngine extends EventEmitter {
     destination?: 'google-drive' | 'fake-drive';
     account?: { email?: string; name?: string };
     deviceName?: string;
+    rootName?: string;
   }): Promise<{ recoveryKey: string; document: VaultDocument }> {
     await ready();
     if (params.deviceName) {
@@ -409,6 +402,11 @@ export class ElfSyncEngine extends EventEmitter {
       if (this.state.devices[this.state.localDeviceId]) {
         this.state.devices[this.state.localDeviceId]!.name = params.deviceName;
       }
+    }
+    if (params.rootName && params.rootName.trim()) {
+      this.rootName = params.rootName.trim();
+      this.state.folderName = this.rootName;
+      this.storage.setRootName?.(this.rootName);
     }
     const root = await this.storage.ensureRoot();
     this.rootStatus = 'ok';
@@ -508,6 +506,42 @@ export class ElfSyncEngine extends EventEmitter {
     const doc = await this.ensureVaultDocumentLoaded();
     const key = await unlockVaultWithRecoveryKey(doc, recoveryKey);
     await this.afterUnlock(key, doc);
+  }
+
+  /** Unlock using the vault key remembered by the main process in safeStorage. */
+  async unlockWithStoredKey(keyBase64: string): Promise<void> {
+    const doc = await this.ensureVaultDocumentLoaded();
+    await ready();
+    let key: Uint8Array;
+    try {
+      key = decodeBase64(keyBase64);
+    } catch {
+      throw new VaultError('wrong_password', 'Stored vault key is invalid');
+    }
+    if (key.length !== 32 || !verifyVaultKey(doc, key)) {
+      throw new VaultError('wrong_password', 'Stored vault key does not unlock this vault');
+    }
+    await this.afterUnlock(key, doc);
+  }
+
+  /** Main process only: used to save the key with Electron safeStorage; never sent to the renderer. */
+  getVaultKeyBase64ForMain(): string | null {
+    return this.vaultKey ? encodeBase64(this.vaultKey) : null;
+  }
+
+  async verifyPassword(password: string): Promise<boolean> {
+    const doc = await this.ensureVaultDocumentLoaded();
+    try {
+      await unlockVaultWithPassword(doc, password);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async setAccount(account: { signedIn: boolean; email?: string; name?: string }): Promise<void> {
+    this.state.account = { ...account };
+    await this.persist();
   }
 
   private async afterUnlock(key: Uint8Array, doc: VaultDocument): Promise<void> {
@@ -1590,7 +1624,47 @@ export class ElfSyncEngine extends EventEmitter {
     this.state.uploadQueue = this.state.uploadQueue.filter((job) => !ids.has(job.id));
   }
 
+  private readonly keyLocks = new Map<string, Promise<void>>();
+
+  /**
+   * Serialize ingest/delete decisions for one file. Watcher events and
+   * reconciliation can otherwise both pass the "no pending job" check while an
+   * encrypted blob is still being written, creating two versions for one save.
+   */
+  private async withKeyLock<T>(key: string, task: () => Promise<T>): Promise<T> {
+    const previous = this.keyLocks.get(key) ?? Promise.resolve();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const chained = previous.then(() => gate);
+    this.keyLocks.set(key, chained);
+    await previous.catch(() => undefined);
+    try {
+      return await task();
+    } finally {
+      release();
+      if (this.keyLocks.get(key) === chained) this.keyLocks.delete(key);
+    }
+  }
+
   private async ingestFile(
+    item: ItemRecord,
+    relativePath: string,
+    absolute: string,
+    info: {
+      size: number;
+      modifiedTime: string;
+      preloadedContent?: Uint8Array;
+    },
+  ): Promise<UploadJob | null> {
+    if (!this.vaultKey) return null;
+    return this.withKeyLock(`${item.id}\0${relativePath}`, () =>
+      this.ingestFileLocked(item, relativePath, absolute, info),
+    );
+  }
+
+  private async ingestFileLocked(
     item: ItemRecord,
     relativePath: string,
     absolute: string,
@@ -1707,6 +1781,12 @@ export class ElfSyncEngine extends EventEmitter {
   }
 
   private async enqueueDeletion(item: ItemRecord, file: FileRecord): Promise<UploadJob | null> {
+    return this.withKeyLock(`${item.id}\0${file.relativePath}`, () =>
+      this.enqueueDeletionLocked(item, file),
+    );
+  }
+
+  private async enqueueDeletionLocked(item: ItemRecord, file: FileRecord): Promise<UploadJob | null> {
     const pending = this.pendingVersionJobs(item.id, file.id, file.relativePath);
     if (pending.some((job) => job.version?.deleted)) return null;
     if (pending.length > 0) await this.cancelPendingJobs(pending);
@@ -2319,9 +2399,6 @@ export class ElfSyncEngine extends EventEmitter {
   private async rebuildRemoteStateFromDrive(): Promise<void> {
     this.requireUnlocked();
     const all = await this.storage.list();
-    const snapshots = all
-      .filter((object) => object.path.startsWith('snapshots/') && object.path.endsWith('.json.enc'))
-      .sort((a, b) => b.modifiedTime.localeCompare(a.modifiedTime));
     const snapshotObjects = all.filter(
       (object) => object.path.startsWith('snapshots/') && object.path.endsWith('.json.enc'),
     );
@@ -2597,34 +2674,44 @@ export class ElfSyncEngine extends EventEmitter {
     await this.storage.ensureRoot();
     this.rootStatus = 'ok';
     this.state.issues.rootIssue = null;
-    // Re-upload the locked vault metadata, README and every current local file.
-    const doc = this.vaultDoc!;
-    await this.storage.put('README.txt', utf8(README_BACKUP_TEXT), { replace: true });
-    await this.uploadVaultDocument(doc);
-    // Start a fresh record sequence in the new folder.
-    this.state.knownRecords = {};
-    this.state.storageLocations = {};
-    for (const version of this.state.versions) {
-      if (version.storageId) version.storageId = null;
+    // Pause watchers/scans while the old index and queue are replaced so a
+    // concurrent event cannot enqueue a job against the discarded state.
+    this.restoreInProgress = true;
+    try {
+      // Jobs queued against the old/deleted folder cannot be completed there;
+      // reconcile below re-reads current local files and rebuilds the baseline.
+      for (const job of this.state.uploadQueue) {
+        await this.store.deleteBlob(job.blobFile);
+      }
+      this.state.uploadQueue = [];
+      this.state.itemErrors = {};
+      this.state.oversizedFiles = {};
+      this.state.damageEvents = {};
+      // Re-upload the locked vault metadata and README.
+      const doc = this.vaultDoc!;
+      await this.storage.put('README.txt', utf8(README_BACKUP_TEXT), { replace: true });
+      await this.uploadVaultDocument(doc);
+      // Start a fresh record sequence and index in the new folder.
+      this.state.knownRecords = {};
+      this.state.storageLocations = {};
+      this.state.versions = [];
+      this.state.files = [];
+      this.state.localHeadByFile = {};
+      this.state.removedItemIds = {};
+      this.state.removedFileIds = {};
+      this.state.removedVersionIds = {};
+      this.state.lastSnapshotRecordNo = 0;
+      const nowIso = this.now().toISOString();
+      const ops: RemoteOp[] = [];
+      for (const item of this.state.items) {
+        const next = { ...item, updatedAt: nowIso };
+        ops.push({ type: 'upsertItem', item: next });
+      }
+      if (ops.length > 0) this.enqueueRecordJob('', ops);
+      await this.persist();
+    } finally {
+      this.restoreInProgress = false;
     }
-    for (const file of this.state.files) {
-      // Reconcile sees no current versions once we clear objects; simply
-      // enqueue fresh versions from local files after removing remote refs.
-      void file;
-    }
-    // Clear remote index references; local queue blobs still hold pending changes.
-    this.state.versions = [];
-    this.state.files = [];
-    this.state.localHeadByFile = {};
-    this.state.lastSnapshotRecordNo = 0;
-    const nowIso = this.now().toISOString();
-    const ops: RemoteOp[] = [];
-    for (const item of this.state.items) {
-      const next = { ...item, updatedAt: nowIso };
-      ops.push({ type: 'upsertItem', item: next });
-    }
-    if (ops.length > 0) this.enqueueRecordJob('', ops);
-    await this.persist();
     await this.reconcileAll();
     await this.processQueue().catch(() => undefined);
     this.addActivity('info', 'success', 'Rebuilt the Drive folder from local files');
@@ -3422,7 +3509,9 @@ export class ElfSyncEngine extends EventEmitter {
       content: deleted ? undefined : content!,
     });
     if (!job) throw new Error('Could not queue the conflict resolution');
-    await this.processQueue().catch(() => undefined);
+    // Put the chosen result in the real file before the record commit emits a
+    // snapshot that clears the conflict, so the UI never observes "resolved"
+    // while the local file still has the old bytes.
     if (this.isSyncLinkedHere(entry.item)) {
       const localPath = this.localPathForFile(entry.item, entry.file);
       if (localPath) {
@@ -3430,6 +3519,7 @@ export class ElfSyncEngine extends EventEmitter {
         else await this.writeFileAtomically(localPath, content!, entry.item);
       }
     }
+    await this.processQueue().catch(() => undefined);
     await this.persist();
   }
 
@@ -3468,7 +3558,6 @@ export class ElfSyncEngine extends EventEmitter {
       if (this.state.removedFileIds[file.id]) continue;
       const item = this.state.items.find((entry) => entry.id === file.itemId);
       if (!item || this.state.removedItemIds[item.id]) continue;
-      if (!item.active && item.mode === 'backup' && false) continue;
       const versions = versionsForFile(this.state, file.id);
       const heads = getHeads(versions);
       const deletedAt = fileDeletedAtFromHeads(heads);
@@ -4002,6 +4091,40 @@ export class ElfSyncEngine extends EventEmitter {
     return { ...next };
   }
 
+  /** Restore an older version into the protected local file; the change is then backed up as a new current version. */
+  async restoreVersionToLocal(versionId: string): Promise<RestoreSummary> {
+    this.requireUnlocked();
+    const version = this.versionById(versionId);
+    const file = this.getFileOrThrow(version.fileId);
+    const item = this.getItemOrThrow(version.itemId);
+    const localItemPath = item.localPaths[this.state.localDeviceId];
+    if (!localItemPath) throw new Error('This item has no local path on this computer');
+    const root = item.type === 'folder' ? localItemPath : path.dirname(localItemPath);
+    const destination =
+      item.type === 'file'
+        ? localItemPath
+        : path.join(root, ...file.relativePath.split('/'));
+    const summary: RestoreSummary = { restored: [], skipped: [], failed: [], needsDecision: [] };
+    const outcome = await this.restoreOne(file, item, version, destination, 'replace');
+    if (outcome.result) summary.restored.push(outcome.result);
+    if (outcome.skipped) summary.skipped.push(outcome.skipped);
+    if (outcome.failed) summary.failed.push(outcome.failed);
+    if (summary.restored.length > 0) {
+      summary.restored[0]!.path = destination;
+      this.addActivity('restore', 'success', `Restored an older version of ${file.relativePath}`, {
+        itemId: item.id,
+        relativePath: file.relativePath,
+      });
+      this.state.suppressMassDamageUntil = new Date(
+        this.now().getTime() + this.state.settings.massDamageWindowMinutes * 60 * 1000,
+      ).toISOString();
+      await this.persist();
+      await this.reconcileItem(item.id).catch(() => undefined);
+      await this.processQueue().catch(() => undefined);
+    }
+    return summary;
+  }
+
   async checkMonthlyRestoreCheck(): Promise<{ checked: number; passed: number; failed: number }> {
     this.requireUnlocked();
     if (!this.state.settings.monthlyRestoreCheck) return { checked: 0, passed: 0, failed: 0 };
@@ -4103,6 +4226,7 @@ export class ElfSyncEngine extends EventEmitter {
           }
         : null,
       account: { ...this.state.account },
+      folderName: this.rootName,
       device: this.state.devices[this.state.localDeviceId] ?? null,
       items: this.getItems(),
       conflicts: this.getConflicts(),
@@ -4160,11 +4284,12 @@ function availableCopyPath(destination: string): string {
   const ext = path.extname(destination);
   const base = path.basename(destination, ext);
   let index = 1;
-  for (;;) {
-    const candidate = path.join(dir, `${base} (restored copy ${index})${ext}`);
-    if (!existsSync(candidate)) return candidate;
+  let candidate = path.join(dir, `${base} (restored copy ${index})${ext}`);
+  while (existsSync(candidate)) {
     index += 1;
+    candidate = path.join(dir, `${base} (restored copy ${index})${ext}`);
   }
+  return candidate;
 }
 
 // Referenced types kept exported for consumers of the engine snapshot.

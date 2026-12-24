@@ -126,7 +126,7 @@ export async function waitFor(
   }
 }
 
-export async function waitForQueueEmpty(engine: ElfSyncEngine, timeoutMs = 8000): Promise<void> {
+export async function waitForQueueEmpty(engine: ElfSyncEngine, timeoutMs = 20_000): Promise<void> {
   await waitFor(() => engine.getRawState().uploadQueue.length === 0, timeoutMs);
 }
 

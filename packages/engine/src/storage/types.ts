@@ -78,6 +78,8 @@ export interface RootInfo {
 export interface StorageAdapter {
   readonly kind: string;
   readonly capabilities: StorageCapabilities;
+  /** Optional: change the readable root folder name before first setup/restore. */
+  setRootName?(name: string): void;
 
   /** Create the app's root folder if missing; throws not_found if it is trashed. */
   ensureRoot(): Promise<RootInfo>;

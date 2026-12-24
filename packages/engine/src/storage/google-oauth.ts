@@ -155,6 +155,10 @@ export class GoogleOAuth {
     return this.tokens !== null;
   }
 
+  async getSession(): Promise<GoogleTokenSet | null> {
+    return this.loadStored();
+  }
+
   async signIn(): Promise<GoogleTokenSet> {
     const { verifier, challenge } = createPkcePair();
     const state = randomBytes(24).toString('base64url');

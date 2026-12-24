@@ -11,6 +11,7 @@ playwright-report/
 *.tmp
 *.tsbuildinfo
 google-client.json
+verify-output.txt
 .elfsync-test/
 .DS_Store
 Thumbs.db

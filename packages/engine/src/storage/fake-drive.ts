@@ -64,7 +64,7 @@ function emptyState(): FakeState {
 export class FakeDriveAdapter implements StorageAdapter {
   readonly kind = 'fake-drive';
   readonly capabilities: StorageCapabilities;
-  readonly rootName: string;
+  rootName: string;
   private readonly rootDir: string;
   private readonly statePath: string;
   private readonly blobDir: string;
@@ -80,6 +80,11 @@ export class FakeDriveAdapter implements StorageAdapter {
       move: options.capabilities?.move ?? true,
       changes: options.capabilities?.changes ?? true,
     };
+  }
+
+  setRootName(name: string): void {
+    const trimmed = String(name ?? '').trim();
+    if (trimmed) this.rootName = trimmed;
   }
 
   setFaults(faults: Partial<FakeDriveFaults>): void {

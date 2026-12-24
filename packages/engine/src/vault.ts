@@ -1,11 +1,13 @@
 import {
   decodeBase64,
   decodeHex,
+  deriveObjectKey,
   derivePasswordKey,
   encodeBase64,
   encodeHex,
   encryptRaw,
   decryptRaw,
+  fromUtf8,
   generateKey,
   randomBytes,
   randomId,
@@ -42,6 +44,8 @@ export interface VaultDocument {
   kdf: VaultKdf;
   passwordKey: SealedKey;
   recoveryKey: SealedKey;
+  /** Sealed vaultId used to check a remembered vault key without the password. */
+  keyVerifier?: SealedKey;
 }
 
 export interface VaultCreation {
@@ -79,12 +83,45 @@ function recoveryAad(vaultId: string): Uint8Array {
   return utf8(`elfsync-vault-key:v1:${vaultId}:recovery`);
 }
 
-function sealKey(key: Uint8Array, vaultKey: Uint8Array, aad: Uint8Array): SealedKey {
+function sealBytes(key: Uint8Array, plaintext: Uint8Array, aad: Uint8Array): SealedKey {
   const nonce = randomBytes(24);
   return {
     nonce: encodeBase64(nonce),
-    ciphertext: encodeBase64(encryptRaw(key, nonce, vaultKey, aad)),
+    ciphertext: encodeBase64(encryptRaw(key, nonce, plaintext, aad)),
   };
+}
+
+function sealKey(key: Uint8Array, vaultKey: Uint8Array, aad: Uint8Array): SealedKey {
+  return sealBytes(key, vaultKey, aad);
+}
+
+function keyVerifierAad(vaultId: string): Uint8Array {
+  return utf8(`elfsync-vault-key-check:v1:${vaultId}`);
+}
+
+function createKeyVerifier(vaultKey: Uint8Array, vaultId: string): SealedKey {
+  return sealBytes(
+    deriveObjectKey(vaultKey, 'vault-key-verifier'),
+    utf8(vaultId),
+    keyVerifierAad(vaultId),
+  );
+}
+
+/** Verify a remembered raw vault key against the vault document's sealed check. */
+export function verifyVaultKey(doc: VaultDocument, vaultKey: Uint8Array): boolean {
+  if (vaultKey.length !== 32) return false;
+  if (!doc.keyVerifier) return true;
+  try {
+    const plaintext = decryptRaw(
+      deriveObjectKey(vaultKey, 'vault-key-verifier'),
+      decodeBase64(doc.keyVerifier.nonce),
+      decodeBase64(doc.keyVerifier.ciphertext),
+      keyVerifierAad(doc.vaultId),
+    );
+    return fromUtf8(plaintext) === doc.vaultId;
+  } catch {
+    return false;
+  }
 }
 
 async function deriveFromDocument(doc: VaultDocument, password: string): Promise<Uint8Array> {
@@ -136,6 +173,7 @@ export async function createVault(
     },
     passwordKey: sealKey(passwordKey, vaultKey, passwordAad(vaultId)),
     recoveryKey: sealKey(recoveryBytes, vaultKey, recoveryAad(vaultId)),
+    keyVerifier: createKeyVerifier(vaultKey, vaultId),
   };
 
   return { document, vaultKey, recoveryKey };
@@ -235,6 +273,7 @@ export async function rewrapVaultWithNewKey(
     },
     passwordKey: sealKey(passwordKey, newVaultKey, passwordAad(doc.vaultId)),
     recoveryKey: sealKey(recoveryBytes, newVaultKey, recoveryAad(doc.vaultId)),
+    keyVerifier: createKeyVerifier(newVaultKey, doc.vaultId),
   };
   return { document, recoveryKey };
 }

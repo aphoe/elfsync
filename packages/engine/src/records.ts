@@ -1,6 +1,5 @@
 import type {
   FileRecord,
-  ItemRecord,
   ProfileState,
   RemoteOp,
   VersionRecord,

@@ -113,11 +113,6 @@ export function originalAbsolutePath(
   return path.join(item.originalRoot, ...normalizeRelativePath(relativePath).split('/'));
 }
 
-function comparablePath(value: string): string {
-  const resolved = path.resolve(value).replace(/[\\/]+$/, '');
-  return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
-}
-
 /**
  * Apply root mappings to an original root. Exact mappings win; a mapping on a
  * parent folder replaces that prefix. Mapping matching is case-insensitive on

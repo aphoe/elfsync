@@ -1,0 +1,49 @@
+appId: com.elfsync.app
+productName: ElfSync
+copyright: Copyright © 2026 Afolabi Legunsen
+directories:
+  output: release
+  buildResources: build
+files:
+  - dist-electron/**/*
+  - dist-renderer/**/*
+  - package.json
+  - "!**/*.map"
+extraResources:
+  - from: assets/images
+    to: assets/images
+  - from: build
+    to: build
+    filter:
+      - icon.ico
+      - icon.png
+      - tray-idle.png
+      - tray-working.png
+      - tray-paused.png
+      - tray-attention.png
+  - from: dist/decrypt-cli
+    to: decrypt-tool
+    filter:
+      - "**/*"
+  - from: packaging/elfsync-decrypt.cmd
+    to: decrypt-tool/elfsync-decrypt.cmd
+npmRebuild: false
+asar: true
+publish: null
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  icon: build/icon.ico
+  artifactName: ElfSync-Setup-${version}.${ext}
+  signAndEditExecutable: true
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: ElfSync
+  uninstallDisplayName: ElfSync
+  deleteAppDataOnUninstall: false

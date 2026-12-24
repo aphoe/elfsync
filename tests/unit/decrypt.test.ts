@@ -8,18 +8,13 @@ import {
   formatOfflineList,
   openOfflineFolder,
 } from '../../packages/engine/src/decrypt';
-import {
-  ObjectIntegrityError,
-  parseEnvelope,
-} from '../../packages/engine/src/objects';
-import { VaultError } from '../../packages/engine/src/vault';
+import { ObjectIntegrityError } from '../../packages/engine/src/objects';
 import {
   TEST_PASSWORD,
   cleanupRoots,
   createEngineHarness,
   exportDriveToFolder,
   makeClock,
-  snapshotDirectory,
   waitForQueueEmpty,
 } from '../helpers/engine-harness';
 

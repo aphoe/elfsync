@@ -4,56 +4,251 @@ Decisions here cover places where `SPEC.md` is silent, or where a proposed
 library was replaced after checking current official documentation. The guiding
 rule is the option least likely to lose or expose data.
 
-## D1 — Initial build target
+## D1 — Build target and skipped scope
 
-- Scope: all six SPEC milestones except publishing and signing.
-- Platform built and verified here: Windows 10 x64 (the host is Windows 10
-  19045).
-- Signing is left unconfigured; `electron-builder` is ready for certificate
-  environment variables later.
+- Scope: all six SPEC milestones except publishing and signing, as required by
+  section 12.
+- Platform built and verified: Windows 10 x64 (host is Windows 10 19045).
+- Electron 38.8.6 was chosen deliberately instead of a newer major so the app
+  remains a Windows 10 target; it is bundled with its own Node and does not use
+  the development Node ABI.
+- `electron-builder` 26.18.0 builds an unsigned NSIS installer. Signing is
+  ready to switch on through the standard `CSC_LINK` / `CSC_KEY_PASSWORD`
+  environment variables; no certificate is committed. `electron-updater` is
+  included but only invoked when packaged and `ELS_ENABLE_UPDATES=1` is set.
 
-## D2 — Local state store instead of `better-sqlite3`
+## D2 — Local state store instead of `better-sqlite3` (proposed library replaced)
 
-- Status: proposed replacement, to be confirmed by the first state tests.
-- Reason: the local database is explicitly rebuildable from encrypted Drive
-  records (SPEC section 8). `better-sqlite3` is a native addon that would need
-  ABI-matched rebuilds for Electron's Node and a C++ build toolchain on every
-  fresh clone; this host has no `cl`/`msbuild` on PATH. A small, atomic,
-  JSON-backed state store with an explicit upload queue and blob directory gives
-  crash-safe persistence with no native build step. It remains internal to
-  `packages/engine` and can be swapped for SQLite later without changing Drive
-  records.
-- Checked: `better-sqlite3` 13.2.0 requires Node >=22 and ships native bindings;
-  Electron 38 uses its own Node ABI.
+- `better-sqlite3` 13.2.0 was checked: it is a native addon requiring Node >= 22
+  and an ABI-matched rebuild for Electron's own Node. The build host has no
+  Visual Studio C++ compiler on PATH, and a fresh-clone `npm run verify` should
+  not need one.
+- Replaced with `ProfileStore` in `packages/engine/src/state.ts`: atomic JSON
+  state snapshots plus an encrypted blob directory for the persistent queue.
+- Why this is safe: SPEC section 8 says the local database is rebuildable from
+  encrypted Drive records, so losing it loses no backed-up data. Queue jobs and
+  their encrypted blobs are persisted before every upload stage so offline or
+  crashed changes are not lost.
+- The store is internal to the engine; a SQLite implementation can replace it
+  later without changing Drive records.
 
 ## D3 — Storage adapter boundary
 
-- `StorageAdapter` exposes only opaque storage IDs and common error kinds
-  (`offline`, `unauthorized`, `full`, `rate_limited`, `not_found`, `conflict`).
-- Google OAuth, Drive REST calls, MIME types and Google error payloads live only
-  in `storage/google-*.ts`.
-- Google Drive does not report app-scoped changes with `drive.file`; the Google
-  adapter therefore advertises `changes: false`, and the engine compares
-  listing snapshots as SPEC section 8 permits.
-- Each object's encrypted AAD binds the random ElfSync `objectId` and format
-  version, not the Drive file ID. That lets the app survive Drive renames while
-  still rejecting swapped or altered objects; the original path is encrypted
-  inside the object and checked against the expected path on restore.
+- `StorageAdapter` exposes opaque storage IDs and common errors (`offline`,
+  `unauthorized`, `full`, `rate_limited`, `not_found`, `conflict`, `invalid`,
+  `unsupported`). Google OAuth, Drive REST calls, MIME types, Drive file IDs and
+  Google error payloads exist only in `storage/google-*.ts`.
+- Google Drive with `drive.file` cannot report app-scoped deltas reliably, so
+  the Google adapter advertises `changes: false` and the engine compares
+  listings as SPEC section 8 permits. The fake Drive exercises both the
+  changes-enabled and listing-fallback modes.
+- `ensureRoot`/`rootStatus`/`restoreRootFromTrash` were added to the interface
+  so folder trash/missing recovery is generic rather than Drive-specific.
+- `setRootName` is optional on the interface so the setup wizard's folder name
+  confirmation can work with both adapters.
+- For adapters that cannot move objects, `moveStorageObject` copies then deletes
+  as the spec allows. Google and fake Drive both support move; engine upload
+  layout relies on stable storage IDs.
 
-## D4 — Google docs checked
+## D4 — Current official docs checked
 
-- Scope: `https://www.googleapis.com/auth/drive.file` only, per Google's
-  "Choose Google Drive API scopes" guide (checked 2026-12-24).
-- OAuth: system browser, loopback `127.0.0.1` redirect, PKCE S256, refresh
-  token stored with Electron `safeStorage` as Google recommends.
-- Electron `safeStorage`: current docs mark the synchronous API deprecated for
-  Electron 46; implementation uses the asynchronous API where available with a
-  synchronous fallback for older versions.
+- Google Drive scopes guide
+  (`https://developers.google.com/workspace/drive/api/guides/api-specific-auth`,
+  checked 2026-12-24): use only `drive.file`; store refresh tokens in secure
+  long-term storage.
+- Google OAuth for desktop/installed apps
+  (`https://developers.google.com/identity/protocols/oauth2/native-app`, checked
+  2026-12-24): system browser, loopback `http://127.0.0.1:<port>` redirect,
+  code challenge S256 PKCE, `access_type=offline`, refresh-token exchange and
+  revocation.
+- Electron `safeStorage` docs
+  (`https://www.electronjs.org/docs/latest/api/safe-storage`, checked
+  2026-12-24): sync API is deprecated for Electron 46; implementation prefers
+  `isAsyncEncryptionAvailable`/`encryptStringAsync`/`decryptStringAsync` when
+  present and falls back to the synchronous API available in Electron 38. On
+  Windows both use DPAPI and protect against other Windows users, not other
+  programs running as the same user.
+- `node-diff3` 4.0.0 README/API checked: ESM module with `merge(a, o, b,
+  {excludeFalseConflicts: true})`; lines are passed as arrays split with their
+  line endings preserved so CRLF and trailing newlines survive.
+- `libsodium-wrappers-sumo` 0.9.0 checked: default export with `ready` promise;
+  provides Argon2id13 `crypto_pwhash`, XChaCha20-Poly1305 IETF AEAD and keyed
+  BLAKE2b `crypto_generichash`. No custom cryptography was written.
+- Chokidar 4.0.3 chosen (v4 stable API, `followSymlinks: false`, recursive
+  folder watch; single-file items watch their parent directory to catch
+  editors that save by replacing the file).
 
-## D5 — Defaults live in one module
+## D5 — Defaults in one module
 
 All tunable defaults from SPEC section 11 live in
-`packages/engine/src/constants.ts` (app name, Drive folder, 10 MB file limit
-raisable to 100 MB, 10 versions, 10-minute grouping, 90-day deletion retention,
-2-second quiet period, 15-second sync poll, 5-minute mass-damage window,
-hourly reconcile, 24-hour stale backup notification, updates off).
+`packages/engine/src/constants.ts` (app/Drive folder `ElfSync`, 10 MB default
+file limit raisable to 100 MB, 10 versions, 10-minute grouping, 90-day deletion
+retention, 2-second quiet period, 15-second Sync poll, 5-minute mass-damage
+window with >50 files and >30%, hourly reconcile, 24-hour stale notification,
+updates off). The React Settings screen edits the persisted copies and the main
+process applies startup/tray/safeStorage side effects.
+
+## D6 — Vault document additions
+
+- The encryption labels are `elfsync-object-key-v1:<objectId>` (keyed BLAKE2b)
+  and `elfsync-object:v1:<objectId>` (AEAD AAD). File payloads also contain the
+  storage path, content SHA-256, size and modified time, and decryption checks
+  the expected path from the version record.
+- `keyVerifier` was added as an optional sealed field in `vault.json` so a vault
+  key remembered by safeStorage can be verified without storing or re-entering
+  the password. Older vault documents without it still unlock.
+- Password changes keep the existing recovery-key wrap because the vault key
+  does not change. Replace vault key generates a fresh recovery key and
+  re-encrypts/re-uploads all content objects, creates a new baseline record and
+  snapshot under the new key, replaces `vault.json` (new file, then permanent
+  delete of old), deletes old records/snapshots/content, and updates the
+  remembered key through main.
+- Recovery key format: 64 uppercase hex characters in 16 groups of 4. Setup
+  compares the last 6 alphanumeric characters after stripping formatting.
+- Argon2id defaults are 256 MiB and 3 passes. Tests inject lower work factors
+  through engine options while default constants and vault parameter tests still
+  assert the production values.
+- Plaintext `README.txt` in the backup folder contains recovery steps, the
+  no-sign-in tool instructions and the source link. It never contains keys or
+  content.
+
+## D7 — Version graph and 10-minute grouping
+
+- Versions form a parent-linked DAG (`parentVersionIds`, `baseVersionId`), which
+  supports Sync conflict detection and merges from the first backup.
+- Every saved change is uploaded as a version. History/retention counts versions
+  in 10-minute groups: saves less than 10 minutes after the first save in a
+  group reuse its `versionGroupId`, so autosave cannot push out older groups.
+  When more than 10 groups exist, the oldest group's versions and objects are
+  removed and nothing else.
+- Deletion is a tombstone head version with no content object; the latest
+  content object moves to `deleted/`. The 90-day purge removes the file, all
+  remaining versions and their objects. Reappearance before purge cancels the
+  countdown by creating a new active version from the same history.
+- Retention never removes current heads or common bases pinned by an open
+  conflict.
+
+## D8 — Sync conflict policy
+
+- Conflict detection compares version ancestry, never wall-clock time.
+- Deterministic actor: when a file has multiple active heads, the computer whose
+  device ID sorts first among the head owners resolves automatically. That
+  avoids two computers uploading duplicate identical/merge versions. Other
+  computers wait for the next poll and then fast-forward.
+- Identical content hashes close automatically with a resolution version.
+- Text with an available text base uses three-way line merge; clean merges
+  create a `merge` version with both heads as parents. Same-line conflicts open
+  the merge view; the result starts from this computer's copy (never conflict
+  marker text) and the user picks a side or edits the result.
+- Non-text or missing-base conflicts keep both copies: deterministic version-ID
+  order picks the original-name copy, and the other gets
+  `name (conflict from DEVICE YYYY-MM-DD).ext` (UTC date from the losing
+  version's display timestamp) and becomes a normal file record. Both computers
+  converge on the same names and two contents.
+- Edit-vs-delete is an open conflict; the edited copy is materialized and kept
+  while the user chooses "Keep the edited file" or "Accept deletion".
+- Unsent local edits are protected from remote fast-forward by checking whether
+  the local bytes match a known version/head/parent; unknown bytes are never
+  overwritten.
+- Linking a Sync item on another computer compares existing files first. The
+  default `ask` result modifies nothing; `overwrite`, `keep_both` (renames the
+  local file to `name (local copy N).ext`) and `skip` (leaves existing differing
+  files untouched for the next local edit/conflict) are explicit choices.
+
+## D9 — Storage layout and crash safety
+
+- Content objects are uploaded before the record naming them. Records are
+  deterministic per device/record number; after a crash the engine lists the
+  device record folder and adopts an already-uploaded record rather than
+  writing a duplicate. Queue stages (`queued` → `content-uploaded` →
+  `record-uploaded`) are persisted around every network call.
+- New current objects are uploaded at the `files/` path; after the record is
+  committed, previous heads move to `history/` (or `deleted/`). Interrupted
+  moves are repaired on restart because stage `record-uploaded` re-applies
+  idempotent ops and rearranges objects again.
+- Snapshots are written on the first record and then every 10 records; restore
+  rebuild loads the latest readable snapshot and replays all readable records.
+- When encryption or hashing hits `ENOSPC`/`EDQUOT`, the engine sets
+  `issues.diskFull`, pauses globally and emits a notification. Existing queue
+  blobs remain. Resume clears the pause and retries.
+- A missing local root or protected folder pauses that item without deleting
+  anything. Reconcile-only repeated scans coalesce pending jobs for the same
+  file so offline rescans do not create duplicate versions.
+- Mass damage is measured on changes/deletions of already-protected files, not
+  on the initial backup of a folder with many files. Resume after a mass-change
+  pause suppresses the check for one review window so the reviewed batch can
+  upload.
+
+## D10 — Restore decisions
+
+- A single-file item's root is its parent directory and its `relativePath` is
+  the basename, which makes Drive paths match the spec example
+  (`files/OFFICE-PC/C/Users/.../notes.txt.enc`) and lets conflict copies live
+  beside the file.
+- Download writes each selected file under the target folder at its item-relative
+  path. Quick restore writes to the original root or mapped root plus relative
+  path.
+- If a different file already exists, `ask` computes every conflict before
+  writing anything and returns `needsDecision`; the UI then applies replace,
+  keep both (`name (restored copy N).ext`) or skip globally. Identical existing
+  files are left untouched and reported as reused.
+- Restore decrypts and verifies in a temporary file beside the destination,
+  checks the SHA-256 again, and only then renames into place; replace uses a
+  backup rename with rollback if the final rename fails.
+- Old-version restore in Item detail writes the old content into the protected
+  local path and then creates a new current version so the rollback can be
+  undone. Quick restore sets a short mass-damage suppression window and resumes
+  watching/scanning only after the whole restore completes.
+
+## D11 — Desktop process and test hooks
+
+- The engine runs in an Electron `utilityProcess` (`engine-host.cjs`). Main
+  owns tray, notifications, dialogs, OAuth, safeStorage and auto-update switch.
+  Renderer is sandboxed with context isolation on, Node integration off, a CSP
+  meta tag and a narrow preload API. Main sanitizes vault-key fields before
+  returning any engine result to renderer; the key never crosses into renderer.
+- OAuth runs only in main. The utility-process Google adapter calls main over a
+  small internal RPC for access tokens/forced refresh; tokens never enter the
+  renderer or engine state files.
+- Remembered vault key storage is checked against `keyVerifier`. Turning off
+  Remember, or turning on Ask every time, clears the stored key file. On launch
+  main attempts auto-unlock only when Remember is on and Ask is off.
+- Windows notifications are sent only for engine notify events (conflicts, lost
+  access, stale backup, full disk/destination, missing/trashed folder, mass
+  change, locked file, restore check); routine uploads only add Activity rows.
+- Setup wizard keeps the backup setup flow mounted across `createVault` until
+  recovery acknowledgement and first-item steps complete, even though the
+  snapshot is already unlocked. Restore wizard unlocks and enters the app on
+  the Restore tab.
+- Tests use explicit env-gated/option-gated hooks: `ELS_TEST_MODE=1` switches
+  to the fake Drive and deterministic dialogs; `ELS_FAKE_DRIVE_DIR`,
+  `ELS_PROFILE_DIR`, `ELS_USER_DATA`, `ELS_TEST_DIALOG_QUEUE`,
+  `ELS_TEST_KDF_FAST`, `ELS_QUIET_MS` support E2E. Engine test hooks
+  (`onStage`, `beforeQueueWrite`, `beforeReadFile`) only exist when passed by
+  tests. None expose real user data or weaken production checks.
+- `npm run test:drive` exits 2 with "Needs owner" instructions when
+  `google-client.json` is absent; it never pretends to pass. It uses a shared
+  adapter contract (`tests/contracts/storage-contract.ts`) and removes only its
+  own uniquely named test folders.
+
+## D12 — Decryption tool packaging
+
+- The offline tool is a plain Node CLI bundled to `dist/decrypt-cli/elfsync-decrypt.cjs`.
+- In the Windows install, `packaging/elfsync-decrypt.cmd` invokes it with
+  `ELECTRON_RUN_AS_NODE=1` through the installed `ElfSync.exe`, so users do not
+  need a separate Node installation or Google sign-in. Source runs use `node
+  dist/decrypt-cli/elfsync-decrypt.cjs`.
+
+## D13 — Known gaps accepted for this build
+
+- Real Google Drive contract/engine tests, the 8-day token check, the two-Google-
+  project access check, a clean-Windows-machine install/restore run, and
+  signing/publishing are owner actions recorded in `PROGRESS.md`.
+- If setup is closed after the vault is created but before the recovery key is
+  saved/confirmed, the key is not persisted anywhere (by design) and can be
+  regenerated later from Settings → Replace vault key with the current password.
+- The UI does not expose a manual "Lock now" button; locking on launch is
+  controlled by Remember/Ask settings. The engine supports manual locking and
+  has unit coverage through unlock flows.
+- Large files are encrypted/decrypted in memory (up to the selected 100 MB
+  ceiling); streaming is a possible future improvement.
