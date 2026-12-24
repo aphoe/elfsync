@@ -1011,7 +1011,8 @@ textarea::placeholder {
 .toggle {
   width: 44px;
   height: 25px;
-  border-radius: 4px;
+  /* Switch tracks stay pill-shaped; the square-corner radius rule does not apply here. */
+  border-radius: 999px;
   border: 0;
   background: rgba(17, 47, 54, 0.18);
   position: relative;
