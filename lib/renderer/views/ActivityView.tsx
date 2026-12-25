@@ -10,11 +10,9 @@ import {
   UploadCloud,
 } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
-import type {
-  ActivityEvent,
-  EngineSnapshot,
-} from '../../common/engine/types';
+import type { ActivityEvent, EngineSnapshot } from '../../common/engine/types';
 import { formatDateTime, formatTime } from '../format';
+import { EmptyState } from '../components/feedback';
 
 interface ActivityViewProps {
   snapshot: EngineSnapshot;
@@ -41,7 +39,12 @@ function matchesFilter(event: ActivityEvent, filter: Filter): boolean {
     case 'conflicts':
       return event.type === 'conflict' || event.type === 'merge';
     case 'errors':
-      return event.level === 'error' || event.level === 'warn' || event.type === 'retry' || event.type === 'auth';
+      return (
+        event.level === 'error' ||
+        event.level === 'warn' ||
+        event.type === 'retry' ||
+        event.type === 'auth'
+      );
   }
 }
 
@@ -52,7 +55,7 @@ function EventIcon({ event }: { event: ActivityEvent }): ReactNode {
   if (event.type === 'merge' || event.type === 'conflict') return <GitMerge size={17} />;
   if (event.type === 'retry') return <CloudOff size={17} />;
   if (event.type === 'auth') return <AlertTriangle size={17} />;
-  if (event.type === 'error') return event.level === 'warn' ? <AlertTriangle size={17} /> : <AlertTriangle size={17} />;
+  if (event.type === 'error') return <AlertTriangle size={17} />;
   if (event.level === 'success') return <CheckCircle2 size={17} />;
   return <Info size={17} />;
 }
@@ -67,7 +70,8 @@ export function ActivityView({ snapshot }: ActivityViewProps): ReactNode {
   const counts = useMemo(() => {
     return {
       errors: snapshot.activity.filter(
-        (event) => event.level === 'error' || event.level === 'warn' || event.type === 'retry',
+        (event) =>
+          event.level === 'error' || event.level === 'warn' || event.type === 'retry',
       ).length,
     };
   }, [snapshot.activity]);
@@ -111,17 +115,15 @@ export function ActivityView({ snapshot }: ActivityViewProps): ReactNode {
       </div>
 
       {events.length === 0 ? (
-        <div className="empty-state">
-          <span className="empty-state__art">
-            <History size={32} />
-          </span>
-          <h3>No activity here yet</h3>
-          <p>
-            {filter === 'all'
+        <EmptyState
+          art={<History size={32} />}
+          title="No activity here yet"
+          description={
+            filter === 'all'
               ? 'Add a file or folder, or use Back up now, and recent activity will appear here.'
-              : 'Nothing matches this filter right now.'}
-          </p>
-        </div>
+              : 'Nothing matches this filter right now.'
+          }
+        />
       ) : (
         <div className="activity-list" data-testid="activity-list">
           {events.map((event) => (
@@ -135,7 +137,9 @@ export function ActivityView({ snapshot }: ActivityViewProps): ReactNode {
               </span>
               <div className="activity-row__copy">
                 <strong>{event.message}</strong>
-                {event.relativePath && <span className="activity-row__path">{event.relativePath}</span>}
+                {event.relativePath && (
+                  <span className="activity-row__path">{event.relativePath}</span>
+                )}
               </div>
               <div className="activity-row__time" title={formatDateTime(event.at)}>
                 <span>{formatTime(event.at)}</span>

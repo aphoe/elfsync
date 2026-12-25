@@ -23,15 +23,27 @@ import type { VaultDocument } from '../../common/engine/vault';
 import type { AuthStatus } from '../../common/api';
 import { errorText, invoke } from '../api';
 import { basename } from '../format';
+import { BrandMark } from '../components/brand';
+import { Pill, ProcessingFilesList, RecoveryKey, StatusBadge } from '../components/data-display';
+import { ItemIcon } from '../components/domain';
 import {
-  BrandMark,
+  BigLoading,
+  Callout,
   FieldError,
-  ProcessingFilesList,
+  InlineLoading,
   ProgressDots,
   Spinner,
-  StatusBadge,
   type ToastItem,
-} from './ui';
+} from '../components/feedback';
+import {
+  Button,
+  Checkbox,
+  Field,
+  LinkButton,
+  PasswordRules,
+  SegmentedControl,
+  TextInput,
+} from '../components/forms';
 
 interface SetupWizardProps {
   snapshot: EngineSnapshot | null;
@@ -380,13 +392,12 @@ export function SetupWizard({
         </div>
         <div className="setup-brand__foot">
           <span>Open source · AGPL-3.0-only</span>
-          <button
-            type="button"
-            className="link-btn link-btn--light"
+          <LinkButton
+            tone="light"
             onClick={() => void invoke('app.openExternal', { url: sourceUrl }).catch(() => undefined)}
           >
             View source code
-          </button>
+          </LinkButton>
         </div>
       </aside>
 
@@ -463,25 +474,24 @@ export function SetupWizard({
                 safely; when you’re done, ElfSync continues automatically.
               </p>
               {testMode && (
-                <div className="callout callout--mint">
-                  <Sparkles size={17} />
-                  <div>
-                    <strong>Local test destination is active</strong>
-                    <span>This build is running with the fake Drive test double, so sign-in completes instantly.</span>
-                  </div>
-                </div>
+                <Callout
+                  tone="mint"
+                  icon={<Sparkles size={17} />}
+                  title="Local test destination is active"
+                >
+                  This build is running with the fake Drive test double, so sign-in completes
+                  instantly.
+                </Callout>
               )}
               {!googleConfigured && !testMode ? (
-                <div className="callout callout--warn">
-                  <KeyRound size={18} />
-                  <div>
-                    <strong>Google Drive isn’t available in this build</strong>
-                    <span>
-                      If you installed ElfSync from someone else, ask them for a build with Google
-                      Drive enabled. If you built it yourself, see README.md → Google setup.
-                    </span>
-                  </div>
-                </div>
+                <Callout
+                  tone="warn"
+                  icon={<KeyRound size={18} />}
+                  title="Google Drive isn’t available in this build"
+                >
+                  If you installed ElfSync from someone else, ask them for a build with Google Drive
+                  enabled. If you built it yourself, see README.md → Google setup.
+                </Callout>
               ) : auth.signedIn ? (
                 <div className="account-card" data-testid="signed-in-account">
                   <span className="account-card__avatar">
@@ -491,37 +501,37 @@ export function SetupWizard({
                     <strong>{auth.account.name ?? 'Google Drive connected'}</strong>
                     <span>{auth.account.email ?? 'Backup destination is ready'}</span>
                   </div>
-                  <span className="pill pill--mint">Connected</span>
+                  <Pill tone="mint">Connected</Pill>
                 </div>
               ) : (
-                <button
-                  type="button"
-                  className="btn btn--primary btn--lg btn--full"
+                <Button
+                  size="lg"
+                  full
                   data-testid="sign-in-button"
                   disabled={busy || (!googleConfigured && !testMode)}
+                  icon={busy ? <Spinner size={17} /> : <Cloud size={18} />}
                   onClick={() => void handleSignIn()}
                 >
-                  {busy ? <Spinner size={17} /> : <Cloud size={18} />}
                   {busy ? 'Waiting for Google sign-in…' : 'Connect Google Drive'}
-                </button>
+                </Button>
               )}
               <FieldError>{error}</FieldError>
               {auth.signedIn && (
-                <button
-                  type="button"
-                  className="btn btn--primary btn--lg btn--full"
+                <Button
+                  size="lg"
+                  full
                   data-testid="signin-continue"
                   disabled={busy}
+                  icon={busy ? <Spinner size={17} /> : <ArrowRight size={18} />}
                   onClick={() => void advanceAfterSignIn()}
                 >
-                  {busy ? <Spinner size={17} /> : <ArrowRight size={18} />}
                   {mode === 'backup' ? 'Continue' : 'Find my backup'}
-                </button>
+                </Button>
               )}
               <div className="setup-card__back">
-                <button type="button" className="link-btn" onClick={() => setStep('welcome')}>
+                <LinkButton onClick={() => setStep('welcome')}>
                   <ArrowLeft size={15} /> Back
-                </button>
+                </LinkButton>
               </div>
             </section>
           )}
@@ -534,13 +544,15 @@ export function SetupWizard({
                 Your encrypted backup lives in its own folder in Google Drive. ElfSync can only use
                 this folder. Most people can keep the name ElfSync.
               </p>
-              <label className="field">
-                <span className="field__label">Folder name in Google Drive</span>
+              <Field
+                label="Folder name in Google Drive"
+                hint="File and folder names are readable in Drive. Do not put secrets in file or folder names."
+              >
                 <div className="input-with-prefix">
                   <span className="input-with-prefix__prefix">
                     <Folder size={16} /> Google Drive /
                   </span>
-                  <input
+                  <TextInput
                     data-testid="folder-name"
                     value={folderName}
                     maxLength={60}
@@ -549,24 +561,22 @@ export function SetupWizard({
                     autoFocus
                   />
                 </div>
-                <span className="field__hint">
-                  File and folder names are readable in Drive. Do not put secrets in file or folder names.
-                </span>
-              </label>
+              </Field>
               <FieldError>{error}</FieldError>
-              <button
-                type="button"
-                className="btn btn--primary btn--lg btn--full"
+              <Button
+                size="lg"
+                full
                 data-testid="folder-continue"
                 disabled={!folderName.trim()}
+                iconAfter={<ArrowRight size={17} />}
                 onClick={() => setStep('password')}
               >
-                Use this folder <ArrowRight size={17} />
-              </button>
+                Use this folder
+              </Button>
               <div className="setup-card__back">
-                <button type="button" className="link-btn" onClick={() => setStep('password')}>
+                <LinkButton onClick={() => setStep('password')}>
                   <ArrowLeft size={15} /> Back
-                </button>
+                </LinkButton>
               </div>
             </section>
           )}
@@ -583,18 +593,19 @@ export function SetupWizard({
                 <span>
                   <Folder size={15} /> Google Drive folder: <strong>{folderName.trim() || 'ElfSync'}</strong>
                 </span>
-                <button
-                  type="button"
-                  className="link-btn"
-                  data-testid="change-folder"
-                  onClick={() => setStep('folder')}
-                >
+                <LinkButton data-testid="change-folder" onClick={() => setStep('folder')}>
                   Change
-                </button>
+                </LinkButton>
               </div>
-              <label className="field">
-                <span className="field__label">Password</span>
-                <input
+              <Field
+                label="Password"
+                hint={
+                  password.length === 0
+                    ? 'A few unrelated words plus a number and symbol make a strong, memorable password.'
+                    : `${password.length} character${password.length === 1 ? '' : 's'}`
+                }
+              >
+                <TextInput
                   type="password"
                   data-testid="password"
                   value={password}
@@ -603,75 +614,49 @@ export function SetupWizard({
                   placeholder="12+ characters with a capital, number and symbol"
                   autoFocus
                 />
-                <span className="field__hint">
-                  {password.length === 0
-                    ? 'A few unrelated words plus a number and symbol make a strong, memorable password.'
-                    : `${password.length} character${password.length === 1 ? '' : 's'}`}
-                </span>
-                <ul className="password-rules" data-testid="password-rules">
-                  {passwordRules.map((rule) => (
-                    <li
-                      key={rule.id}
-                      className={`password-rule${rule.met ? ' password-rule--met' : ''}`}
-                      data-testid={`password-rule-${rule.id}`}
-                      data-met={rule.met ? 'true' : 'false'}
-                    >
-                      <span className="password-rule__icon">
-                        <Check size={11} />
-                      </span>
-                      {rule.label}
-                    </li>
-                  ))}
-                </ul>
-              </label>
-              <label className="field">
-                <span className="field__label">Confirm password</span>
-                <input
+              </Field>
+              <PasswordRules rules={passwordRules} />
+              <Field label="Confirm password">
+                <TextInput
                   type="password"
                   data-testid="password-confirm"
                   value={confirmPassword}
                   onChange={(event) => setConfirmPassword(event.target.value)}
                   onBlur={() => setConfirmBlurred(true)}
-                  className={
-                    confirmError
-                      ? 'input--invalid'
-                      : confirmPassword && password === confirmPassword
-                        ? 'input--valid'
-                        : ''
-                  }
+                  invalid={Boolean(confirmError)}
+                  valid={Boolean(confirmPassword) && password === confirmPassword}
                   placeholder="Type it once more"
                 />
-                {confirmError && (
-                  <div className="field-error" data-testid="password-confirm-error">
-                    {confirmError}
-                  </div>
-                )}
-              </label>
-              <div className="callout callout--warn">
-                <KeyRound size={18} />
-                <div>
-                  <strong>Nobody can reset this password</strong>
-                  <span>
-                    If you forget it, only your recovery key can unlock the backup. In the next
-                    step you will save that key somewhere safe.
-                  </span>
-                </div>
-              </div>
+                <FieldError testId="password-confirm-error">{confirmError}</FieldError>
+              </Field>
+              <Callout
+                tone="warn"
+                icon={<KeyRound size={18} />}
+                title="Nobody can reset this password"
+              >
+                If you forget it, only your recovery key can unlock the backup. In the next step you
+                will save that key somewhere safe.
+              </Callout>
               <FieldError>{error}</FieldError>
-              <button
-                type="button"
-                className="btn btn--primary btn--lg btn--full"
+              <Button
+                size="lg"
+                full
                 data-testid="create-vault"
-                disabled={busy || !passwordStrong || confirmPassword.length === 0 || password !== confirmPassword}
+                disabled={
+                  busy ||
+                  !passwordStrong ||
+                  confirmPassword.length === 0 ||
+                  password !== confirmPassword
+                }
+                icon={busy ? <Spinner size={17} /> : <Lock size={17} />}
                 onClick={() => void createVault()}
               >
-                {busy ? <Spinner size={17} /> : <Lock size={17} />}
                 {busy ? 'Creating your encrypted vault…' : 'Create my vault'}
-              </button>
+              </Button>
               <div className="setup-card__back">
-                <button type="button" className="link-btn" onClick={() => setStep('signin')}>
+                <LinkButton onClick={() => setStep('signin')}>
                   <ArrowLeft size={15} /> Back
-                </button>
+                </LinkButton>
               </div>
             </section>
           )}
@@ -684,74 +669,66 @@ export function SetupWizard({
                 This key is the only other way to unlock your backup. ElfSync never emails or
                 uploads it.
               </p>
-              <div className="recovery-key" data-testid="recovery-key">
-                {recoveryKey.split('-').map((group, index) => (
-                  <span key={`${group}-${index}`}>{group}</span>
-                ))}
-              </div>
+              <RecoveryKey value={recoveryKey} testId="recovery-key" />
               <div className="recovery-actions">
-                <button
-                  type="button"
-                  className="btn btn--secondary"
+                <Button
+                  variant="secondary"
                   data-testid="save-recovery"
                   disabled={busy}
+                  icon={<Save size={17} />}
                   onClick={() => void saveRecoveryFile()}
                 >
-                  <Save size={17} /> Save as file
-                </button>
-                <button
-                  type="button"
-                  className="btn btn--secondary"
+                  Save as file
+                </Button>
+                <Button
+                  variant="secondary"
                   data-testid="print-recovery"
                   disabled={busy}
+                  icon={<Printer size={17} />}
                   onClick={() => void printRecovery()}
                 >
-                  <Printer size={17} /> Print
-                </button>
+                  Print
+                </Button>
               </div>
               {(recoverySaved || recoveryPrinted) && (
-                <div className={`callout ${savedInProtected ? 'callout--danger' : 'callout--mint'}`}>
-                  <Check size={18} />
-                  <div>
-                    <strong>{savedInProtected ? 'Move that file somewhere safer' : 'Looks good'}</strong>
-                    <span>
-                      {recoverySaved ? `Saved to ${recoverySaved}. ` : ''}
-                      {recoveryPrinted ? 'Printable page opened. ' : ''}
-                      Keep it outside your protected folders and outside Google Drive.
-                    </span>
-                  </div>
-                </div>
+                <Callout
+                  tone={savedInProtected ? 'danger' : 'mint'}
+                  icon={<Check size={18} />}
+                  title={savedInProtected ? 'Move that file somewhere safer' : 'Looks good'}
+                >
+                  {recoverySaved ? `Saved to ${recoverySaved}. ` : ''}
+                  {recoveryPrinted ? 'Printable page opened. ' : ''}
+                  Keep it outside your protected folders and outside Google Drive.
+                </Callout>
               )}
-              <label className="checkbox-row">
-                <input
-                  type="checkbox"
-                  data-testid="recovery-ack"
-                  checked={recoveryAck}
-                  onChange={(event) => setRecoveryAck(event.target.checked)}
-                />
-                <span>I saved my recovery key somewhere outside my backup.</span>
-              </label>
-              <label className="field">
-                <span className="field__label">Retype the last 6 characters of the key</span>
-                <input
+              <Checkbox
+                data-testid="recovery-ack"
+                checked={recoveryAck}
+                onChange={setRecoveryAck}
+                label="I saved my recovery key somewhere outside my backup."
+              />
+              <Field label="Retype the last 6 characters of the key">
+                <TextInput
                   data-testid="recovery-suffix"
                   value={recoverySuffix}
                   onChange={(event) => setRecoverySuffix(event.target.value)}
                   maxLength={12}
                   placeholder="Last 6 letters and numbers"
-                  className={recoverySuffix ? (suffixMatches ? 'input--valid' : 'input--invalid') : ''}
+                  invalid={Boolean(recoverySuffix) && !suffixMatches}
+                  valid={Boolean(recoverySuffix) && suffixMatches}
                 />
-              </label>
+              </Field>
               <FieldError>{error}</FieldError>
-              <button
-                type="button"
-                className="btn btn--primary btn--lg btn--full"
+              <Button
+                size="lg"
+                full
                 data-testid="recovery-continue"
                 disabled={!recoveryAck || !suffixMatches}
+                iconAfter={<ArrowRight size={17} />}
                 onClick={() => setStep('add')}
               >
-                Continue <ArrowRight size={17} />
-              </button>
+                Continue
+              </Button>
             </section>
           )}
 
@@ -789,9 +766,7 @@ export function SetupWizard({
                 </button>
               </div>
               {busy && (
-                <div className="inline-loading">
-                  <Spinner size={16} /> Adding and preparing your encrypted backup…
-                </div>
+                <InlineLoading>Adding and preparing your encrypted backup…</InlineLoading>
               )}
               <ProcessingFilesList
                 files={snapshot?.processingFiles ?? []}
@@ -801,9 +776,7 @@ export function SetupWizard({
                 <div className="added-list">
                   {addedItems.map((item) => (
                     <div key={item.id} className="added-row">
-                      <span className={`item-icon item-icon--${item.type}`}>
-                        {item.type === 'folder' ? <Folder size={18} /> : <FileText size={18} />}
-                      </span>
+                      <ItemIcon kind={item.type} iconSize={18} />
                       <div className="added-row__copy">
                         <strong>{item.name}</strong>
                         <span>{item.path}</span>
@@ -814,24 +787,23 @@ export function SetupWizard({
                 </div>
               )}
               <FieldError>{error}</FieldError>
-              <button
-                type="button"
-                className="btn btn--primary btn--lg btn--full"
+              <Button
+                size="lg"
+                full
                 data-testid="finish-setup"
                 disabled={addedItems.length === 0 || busy}
+                iconAfter={<ArrowRight size={17} />}
                 onClick={() => void onEnterApp('files')}
               >
-                Finish setup <ArrowRight size={17} />
-              </button>
+                Finish setup
+              </Button>
               <div className="setup-card__back">
-                <button
-                  type="button"
-                  className="link-btn"
+                <LinkButton
                   onClick={() => void onEnterApp('files')}
                   disabled={addedItems.length === 0}
                 >
                   I’ll add files later
-                </button>
+                </LinkButton>
               </div>
             </section>
           )}
@@ -844,26 +816,26 @@ export function SetupWizard({
                 ElfSync is checking the account you just connected for your existing backup.
               </p>
               {busy ? (
-                <div className="big-loading">
-                  <Spinner size={28} />
+                <BigLoading size={28}>
                   <span>Checking Google Drive…</span>
-                </div>
+                </BigLoading>
               ) : (
                 <>
                   <FieldError>{error}</FieldError>
-                  <button
-                    type="button"
-                    className="btn btn--primary btn--lg btn--full"
+                  <Button
+                    size="lg"
+                    full
+                    iconAfter={<ArrowRight size={17} />}
                     onClick={() => void advanceAfterSignIn()}
                   >
-                    Try again <ArrowRight size={17} />
-                  </button>
+                    Try again
+                  </Button>
                 </>
               )}
               <div className="setup-card__back">
-                <button type="button" className="link-btn" onClick={() => setStep('signin')}>
+                <LinkButton onClick={() => setStep('signin')}>
                   <ArrowLeft size={15} /> Back
-                </button>
+                </LinkButton>
               </div>
             </section>
           )}
@@ -876,33 +848,19 @@ export function SetupWizard({
                 Found your ElfSync backup from {vaultDoc ? new Date(vaultDoc.createdAt).toLocaleDateString() : 'Drive'}.
                 Nothing can be decrypted without this secret.
               </p>
-              <div className="segmented">
-                <button
-                  type="button"
-                  className={unlockMode === 'password' ? 'segmented__item segmented__item--active' : 'segmented__item'}
-                  onClick={() => {
-                    setUnlockMode('password');
-                    setUnlockSecret('');
-                  }}
-                >
-                  Password
-                </button>
-                <button
-                  type="button"
-                  className={unlockMode === 'recovery' ? 'segmented__item segmented__item--active' : 'segmented__item'}
-                  onClick={() => {
-                    setUnlockMode('recovery');
-                    setUnlockSecret('');
-                  }}
-                >
-                  Recovery key
-                </button>
-              </div>
-              <label className="field">
-                <span className="field__label">
-                  {unlockMode === 'password' ? 'Encryption password' : 'Recovery key'}
-                </span>
-                <input
+              <SegmentedControl
+                value={unlockMode}
+                onChange={(next) => {
+                  setUnlockMode(next);
+                  setUnlockSecret('');
+                }}
+                options={[
+                  { value: 'password', label: 'Password' },
+                  { value: 'recovery', label: 'Recovery key' },
+                ]}
+              />
+              <Field label={unlockMode === 'password' ? 'Encryption password' : 'Recovery key'}>
+                <TextInput
                   type={unlockMode === 'password' ? 'password' : 'text'}
                   data-testid="restore-unlock-input"
                   value={unlockSecret}
@@ -914,29 +872,29 @@ export function SetupWizard({
                   }
                   autoFocus
                 />
-              </label>
-              <div className="callout callout--mint">
-                <ShieldCheck size={18} />
-                <div>
-                  <strong>Wrong secrets write nothing</strong>
-                  <span>ElfSync refuses to touch your backup if the password or recovery key is wrong.</span>
-                </div>
-              </div>
+              </Field>
+              <Callout
+                tone="mint"
+                icon={<ShieldCheck size={18} />}
+                title="Wrong secrets write nothing"
+              >
+                ElfSync refuses to touch your backup if the password or recovery key is wrong.
+              </Callout>
               <FieldError>{error}</FieldError>
-              <button
-                type="button"
-                className="btn btn--primary btn--lg btn--full"
+              <Button
+                size="lg"
+                full
                 data-testid="restore-unlock-button"
                 disabled={busy || unlockSecret.trim().length === 0}
+                icon={busy ? <Spinner size={17} /> : <Lock size={17} />}
                 onClick={() => void unlockVault()}
               >
-                {busy ? <Spinner size={17} /> : <Lock size={17} />}
                 Unlock & browse files
-              </button>
+              </Button>
               <div className="setup-card__back">
-                <button type="button" className="link-btn" onClick={() => setStep('signin')}>
+                <LinkButton onClick={() => setStep('signin')}>
                   <ArrowLeft size={15} /> Back
-                </button>
+                </LinkButton>
               </div>
             </section>
           )}

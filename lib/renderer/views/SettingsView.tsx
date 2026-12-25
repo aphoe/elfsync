@@ -25,7 +25,19 @@ import {
 } from '../../common/engine/password-rules';
 import type { AppInfo, AuthStatus } from '../../common/api';
 import { errorText, invoke } from '../api';
-import { BrandMark, FieldError, Modal, Spinner, Toggle, type ToastItem } from '../components/ui';
+import { BrandMark } from '../components/brand';
+import { Pill, RecoveryKey } from '../components/data-display';
+import { Callout, FieldError, Spinner, type ToastItem } from '../components/feedback';
+import {
+  Button,
+  Checkbox,
+  Field,
+  LinkButton,
+  NumberInput,
+  TextInput,
+  Toggle,
+} from '../components/forms';
+import { Modal, Panel, PanelHeading } from '../components/layout';
 
 interface SettingsViewProps {
   snapshot: EngineSnapshot;
@@ -319,15 +331,11 @@ export function SettingsView({
     <div className="view view--settings" data-testid="settings-view">
       <div className="settings-grid">
         <div className="settings-main">
-          <section className="panel">
-            <div className="panel__heading">
-              <div>
-                <h3>
-                  <UserRound size={18} /> Account & destination
-                </h3>
-                <p>{destinationDescription}</p>
-              </div>
-            </div>
+          <Panel
+            icon={<UserRound size={18} />}
+            title="Account & destination"
+            description={destinationDescription}
+          >
             <div className="account-panel">
               <span className="account-panel__avatar">
                 {auth.signedIn ? <Check size={20} /> : <Cloud size={20} />}
@@ -349,28 +357,28 @@ export function SettingsView({
                 </span>
               </div>
               {auth.signedIn ? (
-                <button
-                  type="button"
-                  className="btn btn--secondary btn--sm"
+                <Button
+                  variant="secondary"
+                  size="sm"
                   data-testid="sign-out"
                   disabled={authBusy}
+                  icon={authBusy ? <Spinner size={14} /> : <LogOut size={15} />}
                   onClick={() => void signOut()}
                 >
-                  {authBusy ? <Spinner size={14} /> : <LogOut size={15} />} Sign out
-                </button>
+                  Sign out
+                </Button>
               ) : googleConfigured || testMode ? (
-                <button
-                  type="button"
-                  className="btn btn--primary btn--sm"
+                <Button
+                  size="sm"
                   data-testid="settings-sign-in"
                   disabled={authBusy}
+                  icon={authBusy ? <Spinner size={14} /> : <Cloud size={15} />}
                   onClick={() => void connectGoogle()}
                 >
-                  {authBusy ? <Spinner size={14} /> : <Cloud size={15} />}{' '}
                   {authBusy ? 'Waiting for Google…' : 'Connect Google Drive'}
-                </button>
+                </Button>
               ) : (
-                <span className="pill pill--warn">Unavailable</span>
+                <Pill tone="warn">Unavailable</Pill>
               )}
             </div>
             <div className="settings-meta-row">
@@ -384,17 +392,13 @@ export function SettingsView({
                 <Monitor size={14} /> Device: <strong>{snapshot.device?.name ?? 'this computer'}</strong>
               </span>
             </div>
-          </section>
+          </Panel>
 
-          <section className="panel">
-            <div className="panel__heading">
-              <div>
-                <h3>
-                  <Monitor size={18} /> Startup & tray
-                </h3>
-                <p>ElfSync stays quietly in the Windows tray so your files are always watched.</p>
-              </div>
-            </div>
+          <Panel
+            icon={<Monitor size={18} />}
+            title="Startup & tray"
+            description="ElfSync stays quietly in the Windows tray so your files are always watched."
+          >
             <div className="toggle-list">
               <Toggle
                 checked={form.startWithWindows}
@@ -409,17 +413,12 @@ export function SettingsView({
                 description="Closing the window hides it to the notification area instead of quitting."
               />
             </div>
-            <div className="panel__heading" style={{ marginTop: 8 }}>
-              <div>
-                <h3>
-                  <Lock size={18} /> Password on start
-                </h3>
-                <p>
-                  With Remember on, ElfSync stores the vault key (not the password) with Windows
-                  safeStorage. Turn on Ask every time to require your password on each launch.
-                </p>
-              </div>
-            </div>
+            <PanelHeading
+              style={{ marginTop: 8 }}
+              icon={<Lock size={18} />}
+              title="Password on start"
+              description="With Remember on, ElfSync stores the vault key (not the password) with Windows safeStorage. Turn on Ask every time to require your password on each launch."
+            />
             <div className="toggle-list">
               <Toggle
                 checked={form.rememberPassword}
@@ -434,96 +433,72 @@ export function SettingsView({
                 description="Overrides Remember on this computer: the stored vault key is cleared and the lock screen appears on every launch."
               />
             </div>
-          </section>
+          </Panel>
 
-          <section className="panel">
-            <div className="panel__heading">
-              <div>
-                <h3>
-                  <Bell size={18} /> Notifications
-                </h3>
-                <p>
-                  Windows notifications appear for conflicts, lost Google access and when no backup
-                  has succeeded for a while. Routine uploads stay silent.
-                </p>
-              </div>
-            </div>
+          <Panel
+            icon={<Bell size={18} />}
+            title="Notifications"
+            description="Windows notifications appear for conflicts, lost Google access and when no backup has succeeded for a while. Routine uploads stay silent."
+          >
             <div className="number-setting">
               <label htmlFor="notify-hours">Warn when no backup has succeeded for</label>
-              <div className="number-input">
-                <input
-                  id="notify-hours"
-                  type="number"
-                  min={1}
-                  max={168}
-                  value={form.notifyAfterHours}
-                  onChange={(event) => setNumber('notifyAfterHours', event.target.value)}
-                />
-                <span>hours</span>
-              </div>
+              <NumberInput
+                id="notify-hours"
+                min={1}
+                max={168}
+                value={form.notifyAfterHours}
+                unit="hours"
+                onValueChange={(value) => setNumber('notifyAfterHours', value)}
+              />
             </div>
-          </section>
+          </Panel>
 
-          <section className="panel">
-            <div className="panel__heading">
-              <div>
-                <h3>
-                  <SlidersHorizontal size={18} /> Backup limits
-                </h3>
-                <p>Defaults can be tuned here. Files over the size limit are flagged, never silently skipped.</p>
-              </div>
-            </div>
+          <Panel
+            icon={<SlidersHorizontal size={18} />}
+            title="Backup limits"
+            description="Defaults can be tuned here. Files over the size limit are flagged, never silently skipped."
+          >
             <div className="limit-grid">
-              <label className="field">
-                <span className="field__label">Maximum file size</span>
-                <div className="number-input">
-                  <input
-                    type="number"
-                    min={1}
-                    max={100}
-                    step={1}
-                    data-testid="setting-max-size"
-                    value={form.maxFileSizeMb}
-                    onChange={(event) => setNumber('maxFileSizeMb', event.target.value)}
-                  />
-                  <span>MB</span>
-                </div>
-                <span className="field__hint">
-                  Default 10 MB. You can raise it up to {Math.round(snapshot.settings.maxFileSizeLimitBytes / (1024 * 1024))} MB.
-                </span>
-              </label>
-              <label className="field">
-                <span className="field__label">Versions to keep</span>
-                <div className="number-input">
-                  <input
-                    type="number"
-                    min={1}
-                    max={100}
-                    data-testid="setting-versions"
-                    value={form.versionsToKeep}
-                    onChange={(event) => setNumber('versionsToKeep', event.target.value)}
-                  />
-                  <span>versions</span>
-                </div>
-                <span className="field__hint">
-                  Counting the current one. Saves within {snapshot.settings.versionGroupMinutes} minutes count as one.
-                </span>
-              </label>
-              <label className="field">
-                <span className="field__label">Keep deleted files for</span>
-                <div className="number-input">
-                  <input
-                    type="number"
-                    min={1}
-                    max={3650}
-                    data-testid="setting-deleted-days"
-                    value={form.keepDeletedDays}
-                    onChange={(event) => setNumber('keepDeletedDays', event.target.value)}
-                  />
-                  <span>days</span>
-                </div>
-                <span className="field__hint">Deleted files stay restorable with their versions until the countdown ends.</span>
-              </label>
+              <Field
+                label="Maximum file size"
+                hint={`Default 10 MB. You can raise it up to ${Math.round(snapshot.settings.maxFileSizeLimitBytes / (1024 * 1024))} MB.`}
+              >
+                <NumberInput
+                  min={1}
+                  max={100}
+                  step={1}
+                  data-testid="setting-max-size"
+                  value={form.maxFileSizeMb}
+                  unit="MB"
+                  onValueChange={(value) => setNumber('maxFileSizeMb', value)}
+                />
+              </Field>
+              <Field
+                label="Versions to keep"
+                hint={`Counting the current one. Saves within ${snapshot.settings.versionGroupMinutes} minutes count as one.`}
+              >
+                <NumberInput
+                  min={1}
+                  max={100}
+                  data-testid="setting-versions"
+                  value={form.versionsToKeep}
+                  unit="versions"
+                  onValueChange={(value) => setNumber('versionsToKeep', value)}
+                />
+              </Field>
+              <Field
+                label="Keep deleted files for"
+                hint="Deleted files stay restorable with their versions until the countdown ends."
+              >
+                <NumberInput
+                  min={1}
+                  max={3650}
+                  data-testid="setting-deleted-days"
+                  value={form.keepDeletedDays}
+                  unit="days"
+                  onValueChange={(value) => setNumber('keepDeletedDays', value)}
+                />
+              </Field>
             </div>
             <div className="toggle-list">
               <Toggle
@@ -534,135 +509,115 @@ export function SettingsView({
               />
             </div>
             <div className="panel__actions">
-              <button
-                type="button"
-                className="btn btn--secondary"
+              <Button
+                variant="secondary"
                 data-testid="run-restore-check"
                 disabled={checkBusy}
+                icon={checkBusy ? <Spinner size={16} /> : <RefreshCw size={16} />}
                 onClick={() => void runRestoreCheck()}
               >
-                {checkBusy ? <Spinner size={16} /> : <RefreshCw size={16} />} Run a restore check now
-              </button>
+                Run a restore check now
+              </Button>
               <span className="muted">
                 Sync checks Drive every {snapshot.settings.syncPollSeconds} seconds while running.
               </span>
             </div>
-          </section>
+          </Panel>
 
-          <section className="panel">
-            <div className="panel__heading">
-              <div>
-                <h3>
-                  <KeyRound size={18} /> Change password
-                </h3>
-                <p>
-                  A normal change re-locks the vault key and does not re-upload files. Your recovery
-                  key keeps working.
-                </p>
-              </div>
-            </div>
+          <Panel
+            icon={<KeyRound size={18} />}
+            title="Change password"
+            description="A normal change re-locks the vault key and does not re-upload files. Your recovery key keeps working."
+          >
             <div className="password-grid">
-              <label className="field">
-                <span className="field__label">Current password</span>
-                <input
+              <Field label="Current password">
+                <TextInput
                   type="password"
                   data-testid="current-password"
                   value={currentPassword}
                   onChange={(event) => setCurrentPassword(event.target.value)}
                   placeholder="Current password"
                 />
-              </label>
-              <label className="field">
-                <span className="field__label">New password</span>
-                <input
+              </Field>
+              <Field label="New password">
+                <TextInput
                   type="password"
                   data-testid="new-password"
                   value={newPassword}
                   onChange={(event) => setNewPassword(event.target.value)}
                   placeholder="At least 12 characters"
                 />
-              </label>
-              <label className="field">
-                <span className="field__label">Confirm new password</span>
-                <input
+              </Field>
+              <Field label="Confirm new password">
+                <TextInput
                   type="password"
                   data-testid="confirm-new-password"
                   value={confirmNewPassword}
                   onChange={(event) => setConfirmNewPassword(event.target.value)}
                   placeholder="Type it again"
                 />
-              </label>
+              </Field>
             </div>
             <FieldError>{passwordError}</FieldError>
             <div className="panel__actions">
-              <button
-                type="button"
-                className="btn btn--primary"
+              <Button
                 data-testid="change-password"
                 disabled={passwordBusy || !currentPassword || !newPassword || !confirmNewPassword}
+                icon={passwordBusy ? <Spinner size={16} /> : <Lock size={16} />}
                 onClick={() => void changePassword()}
               >
-                {passwordBusy ? <Spinner size={16} /> : <Lock size={16} />} Change password
-              </button>
+                Change password
+              </Button>
             </div>
-          </section>
+          </Panel>
 
-          <section className="panel panel--danger-soft">
-            <div className="panel__heading">
-              <div>
-                <h3>
-                  <TriangleAlert size={18} /> Replace vault key
-                </h3>
-                <p>
-                  If your old password may have leaked, changing it is not enough: an attacker could
-                  still hold a copy of the old locked key. Replacing the vault key re-encrypts and
-                  re-uploads everything and creates a new recovery key.
-                </p>
-              </div>
-            </div>
+          <Panel
+            tone="danger-soft"
+            icon={<TriangleAlert size={18} />}
+            title="Replace vault key"
+            description="If your old password may have leaked, changing it is not enough: an attacker could still hold a copy of the old locked key. Replacing the vault key re-encrypts and re-uploads everything and creates a new recovery key."
+          >
             <div className="password-grid">
-              <label className="field">
-                <span className="field__label">Current password</span>
-                <input
+              <Field label="Current password">
+                <TextInput
                   type="password"
                   value={replaceCurrent}
                   onChange={(event) => setReplaceCurrent(event.target.value)}
                   placeholder="Confirm it is you"
                 />
-              </label>
-              <label className="field">
-                <span className="field__label">New password</span>
-                <input
+              </Field>
+              <Field label="New password">
+                <TextInput
                   type="password"
                   value={replaceNew}
                   onChange={(event) => setReplaceNew(event.target.value)}
                   placeholder="At least 12 characters"
                 />
-              </label>
-              <label className="field">
-                <span className="field__label">Confirm new password</span>
-                <input
+              </Field>
+              <Field label="Confirm new password">
+                <TextInput
                   type="password"
                   value={replaceConfirm}
                   onChange={(event) => setReplaceConfirm(event.target.value)}
                   placeholder="Type it again"
                 />
-              </label>
+              </Field>
             </div>
             <FieldError>{replaceError}</FieldError>
             <div className="panel__actions">
-              <button
-                type="button"
-                className="btn btn--danger-ghost"
+              <Button
+                variant="danger-ghost"
                 data-testid="replace-vault-key"
                 disabled={replaceBusy || !replaceCurrent || !replaceNew || !replaceConfirm}
+                icon={replaceBusy ? <Spinner size={16} /> : <RefreshCw size={16} />}
                 onClick={() => void replaceVaultKey()}
               >
-                {replaceBusy ? <Spinner size={16} /> : <RefreshCw size={16} />}
-                {replaceBusy ? 'Re-encrypting everything…' : 'Replace vault key & re-upload everything'}
-              </button>
+                {replaceBusy
+                  ? 'Re-encrypting everything…'
+                  : 'Replace vault key & re-upload everything'}
+              </Button>
             </div>
-          </section>
+          </Panel>
         </div>
 
         <aside className="settings-side">
@@ -672,16 +627,23 @@ export function SettingsView({
                 <strong>{dirty ? 'You have unsaved changes' : 'Settings are up to date'}</strong>
                 <span>Saved to this computer and applied immediately.</span>
               </div>
-              <button
-                type="button"
-                className="btn btn--primary btn--full"
+              <Button
+                full
                 data-testid="save-settings"
                 disabled={!dirty || saving}
+                icon={
+                  saving ? (
+                    <Spinner size={16} />
+                  ) : savedPulse ? (
+                    <Check size={16} />
+                  ) : (
+                    <Save size={16} />
+                  )
+                }
                 onClick={() => void saveSettings()}
               >
-                {saving ? <Spinner size={16} /> : savedPulse ? <Check size={16} /> : <Save size={16} />}
                 {saving ? 'Saving…' : savedPulse ? 'Saved' : 'Save changes'}
-              </button>
+              </Button>
             </div>
             <div className="settings-card">
               <span className="settings-card__icon">
@@ -703,14 +665,14 @@ export function SettingsView({
               <p>
                 Version {appInfo.version} · {appInfo.license}
               </p>
-              <button
-                type="button"
-                className="btn btn--secondary btn--sm"
+              <Button
+                variant="secondary"
+                size="sm"
                 data-testid="open-about"
                 onClick={() => setAboutOpen(true)}
               >
                 Open About ElfSync
-              </button>
+              </Button>
             </div>
           </div>
         </aside>
@@ -742,27 +704,21 @@ export function SettingsView({
             <div>
               <dt>Source code</dt>
               <dd>
-                <button
-                  type="button"
-                  className="link-btn about-modal__link"
+                <LinkButton
+                  className="about-modal__link"
                   data-testid="about-source-link"
                   onClick={() =>
                     void invoke('app.openExternal', { url: appInfo.sourceUrl }).catch(() => undefined)
                   }
                 >
                   {appInfo.sourceUrl.replace(/^https?:\/\//, '')} <ExternalLink size={13} />
-                </button>
+                </LinkButton>
               </dd>
             </div>
           </dl>
-          <button
-            type="button"
-            className="btn btn--primary btn--full"
-            data-testid="about-close"
-            onClick={() => setAboutOpen(false)}
-          >
+          <Button full data-testid="about-close" onClick={() => setAboutOpen(false)}>
             Close
-          </button>
+          </Button>
         </div>
       </Modal>
 
@@ -775,58 +731,45 @@ export function SettingsView({
         }}
         size="md"
       >
-        <div className="recovery-key" data-testid="new-recovery-key">
-          {(newRecoveryKey ?? '').split('-').map((group, index) => (
-            <span key={`${group}-${index}`}>{group}</span>
-          ))}
-        </div>
+        <RecoveryKey value={newRecoveryKey ?? ''} testId="new-recovery-key" />
         <div className="recovery-actions">
-          <button type="button" className="btn btn--secondary" onClick={() => void saveNewRecovery()}>
-            <Save size={16} /> Save as file
-          </button>
-          <button
-            type="button"
-            className="btn btn--secondary"
+          <Button
+            variant="secondary"
+            icon={<Save size={16} />}
+            onClick={() => void saveNewRecovery()}
+          >
+            Save as file
+          </Button>
+          <Button
+            variant="secondary"
+            icon={<Printer size={16} />}
             onClick={() =>
               void invoke('dialog.printRecoveryKey', { text: recoveryText }).catch(() => undefined)
             }
           >
-            <Printer size={16} /> Print
-          </button>
+            Print
+          </Button>
         </div>
         {newRecoverySaved && (
-          <div className="callout callout--mint">
-            <Check size={17} />
-            <div>
-              <strong>New key saved</strong>
-              <span>Destroy any old copy of the previous recovery key.</span>
-            </div>
-          </div>
+          <Callout tone="mint" icon={<Check size={17} />} title="New key saved">
+            Destroy any old copy of the previous recovery key.
+          </Callout>
         )}
-        <label className="checkbox-row">
-          <input
-            type="checkbox"
-            checked={newRecoveryAck}
-            onChange={(event) => setNewRecoveryAck(event.target.checked)}
-          />
-          <span>I saved the new recovery key and removed the old one.</span>
-        </label>
-        <label className="field">
-          <span className="field__label">Retype the last 6 characters</span>
-          <input
+        <Checkbox
+          checked={newRecoveryAck}
+          onChange={setNewRecoveryAck}
+          label="I saved the new recovery key and removed the old one."
+        />
+        <Field label="Retype the last 6 characters">
+          <TextInput
             value={newRecoverySuffix}
             onChange={(event) => setNewRecoverySuffix(event.target.value)}
             placeholder="Last 6 characters"
           />
-        </label>
-        <button
-          type="button"
-          className="btn btn--primary btn--full"
-          disabled={!newRecoveryAck || !suffixMatches}
-          onClick={() => setNewRecoveryKey(null)}
-        >
+        </Field>
+        <Button full disabled={!newRecoveryAck || !suffixMatches} onClick={() => setNewRecoveryKey(null)}>
           Done
-        </button>
+        </Button>
       </Modal>
     </div>
   );

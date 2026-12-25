@@ -1,19 +1,28 @@
 import { KeyRound, Lock, ShieldCheck } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { logoUrl } from '../assets';
 import { errorText, invoke } from '../api';
-import { FieldError, Spinner } from './ui';
+import { logoUrl } from '../assets';
+import { FieldError, Spinner } from '../components/feedback';
+import { Button, Field, LinkButton, SegmentedControl, TextInput } from '../components/forms';
 
 interface LockScreenProps {
   sourceUrl: string;
   onUnlocked: () => Promise<void> | void;
 }
 
+type UnlockMode = 'password' | 'recovery';
+
 export function LockScreen({ sourceUrl, onUnlocked }: LockScreenProps): ReactNode {
-  const [mode, setMode] = useState<'password' | 'recovery'>('password');
+  const [mode, setMode] = useState<UnlockMode>('password');
   const [secret, setSecret] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const changeMode = (next: UnlockMode): void => {
+    setMode(next);
+    setSecret('');
+    setError(null);
+  };
 
   const unlock = async (): Promise<void> => {
     setBusy(true);
@@ -44,37 +53,25 @@ export function LockScreen({ sourceUrl, onUnlocked }: LockScreenProps): ReactNod
           Your backup is locked on this computer. Enter your encryption password to continue keeping
           your files safe.
         </p>
-        <div className="segmented">
-          <button
-            type="button"
-            className={mode === 'password' ? 'segmented__item segmented__item--active' : 'segmented__item'}
-            onClick={() => {
-              setMode('password');
-              setSecret('');
-              setError(null);
-            }}
-          >
-            Password
-          </button>
-          <button
-            type="button"
-            className={mode === 'recovery' ? 'segmented__item segmented__item--active' : 'segmented__item'}
-            onClick={() => {
-              setMode('recovery');
-              setSecret('');
-              setError(null);
-            }}
-          >
-            Recovery key
-          </button>
-        </div>
-        <label className="field">
-          <span className="field__label">
-            {mode === 'password' ? 'Encryption password' : 'Recovery key'}
-          </span>
+        <SegmentedControl
+          value={mode}
+          onChange={changeMode}
+          options={[
+            { value: 'password', label: 'Password' },
+            { value: 'recovery', label: 'Recovery key' },
+          ]}
+        />
+        <Field
+          label={mode === 'password' ? 'Encryption password' : 'Recovery key'}
+          hint={
+            mode === 'password'
+              ? 'A forgotten password has no email reset — switch to Recovery key if you saved one.'
+              : 'Type the recovery key you saved as a file or printed during setup.'
+          }
+        >
           <div className="input-with-icon">
             {mode === 'password' ? <Lock size={17} /> : <KeyRound size={17} />}
-            <input
+            <TextInput
               type={mode === 'password' ? 'password' : 'text'}
               data-testid="lock-secret"
               value={secret}
@@ -90,34 +87,28 @@ export function LockScreen({ sourceUrl, onUnlocked }: LockScreenProps): ReactNod
               autoFocus
             />
           </div>
-          <span className="field__hint">
-            {mode === 'password'
-              ? 'A forgotten password has no email reset — switch to Recovery key if you saved one.'
-              : 'Type the recovery key you saved as a file or printed during setup.'}
-          </span>
-        </label>
+        </Field>
         <FieldError>{error}</FieldError>
-        <button
-          type="button"
-          className="btn btn--primary btn--lg btn--full"
+        <Button
+          size="lg"
+          full
           data-testid="lock-unlock"
           disabled={busy || secret.trim().length === 0}
+          icon={busy ? <Spinner size={17} /> : <Lock size={17} />}
           onClick={() => void unlock()}
         >
-          {busy ? <Spinner size={17} /> : <Lock size={17} />}
           Unlock ElfSync
-        </button>
+        </Button>
         <div className="lock-card__foot">
           <ShieldCheck size={15} />
           <span>Nothing is decrypted or uploaded until you unlock.</span>
         </div>
-        <button
-          type="button"
-          className="link-btn lock-card__source"
+        <LinkButton
+          className="lock-card__source"
           onClick={() => void invoke('app.openExternal', { url: sourceUrl }).catch(() => undefined)}
         >
           ElfSync source code · AGPL-3.0-only
-        </button>
+        </LinkButton>
       </div>
     </div>
   );

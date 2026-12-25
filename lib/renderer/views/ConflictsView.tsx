@@ -14,8 +14,18 @@ import type {
   EngineSnapshot,
 } from '../../common/engine/types';
 import { errorText, invoke } from '../api';
+import { Pill } from '../components/data-display';
+import {
+  BigLoading,
+  Callout,
+  EmptyState,
+  InlineMessage,
+  Spinner,
+  type ToastItem,
+} from '../components/feedback';
+import { Button } from '../components/forms';
+import { Modal } from '../components/layout';
 import { basename, formatDateTime } from '../format';
-import { Modal, Spinner, type ToastItem } from '../components/ui';
 
 interface ConflictsViewProps {
   snapshot: EngineSnapshot;
@@ -97,28 +107,26 @@ export function ConflictsView({
             writes conflict markers into your real file. Pick a side or write the merged result.
           </p>
         </div>
-        <button
-          type="button"
-          className="btn btn--secondary"
+        <Button
+          variant="secondary"
           data-testid="check-conflicts"
           disabled={busy}
+          icon={busy ? <Spinner size={16} /> : <RefreshCw size={16} />}
           onClick={() => void checkNow()}
         >
-          {busy ? <Spinner size={16} /> : <RefreshCw size={16} />} Check for changes now
-        </button>
+          Check for changes now
+        </Button>
       </div>
 
       {snapshot.conflicts.length === 0 ? (
-        <div className="empty-state empty-state--conflicts" data-testid="conflicts-empty">
-          <span className="empty-state__art empty-state__art--mint">
-            <GitMerge size={34} />
-          </span>
-          <h3>Nothing needs a decision</h3>
-          <p>
-            Clean text merges and copies of non-text files are handled automatically. If two
-            computers edit the same lines, the file will appear here with a side-by-side merge view.
-          </p>
-        </div>
+        <EmptyState
+          testId="conflicts-empty"
+          className="empty-state--conflicts"
+          artClassName="empty-state__art--mint"
+          art={<GitMerge size={34} />}
+          title="Nothing needs a decision"
+          description="Clean text merges and copies of non-text files are handled automatically. If two computers edit the same lines, the file will appear here with a side-by-side merge view."
+        />
       ) : (
         <div className="conflict-list">
           {snapshot.conflicts.map((conflict) => (
@@ -129,25 +137,24 @@ export function ConflictsView({
               <div className="conflict-card__copy">
                 <div className="conflict-card__title">
                   <strong>{basename(conflict.relativePath)}</strong>
-                  <span className={`pill ${conflict.kind === 'delete-edit' ? 'pill--danger' : 'pill--warn'}`}>
+                  <Pill tone={conflict.kind === 'delete-edit' ? 'danger' : 'warn'}>
                     {conflict.kind === 'delete-edit' ? 'Edited vs deleted' : 'Same lines changed'}
-                  </span>
+                  </Pill>
                 </div>
                 <span className="conflict-card__path">{conflict.relativePath}</span>
                 <span className="conflict-card__meta">
                   Other copy from {conflict.otherDeviceName} · {formatDateTime(conflict.createdAt)}
                 </span>
               </div>
-              <button
-                type="button"
-                className="btn btn--primary"
+              <Button
                 data-testid="open-merge"
                 disabled={detailLoading}
+                icon={detailLoading ? <Spinner size={16} /> : <GitMerge size={16} />}
+                iconAfter={<ArrowRight size={15} />}
                 onClick={() => void openMerge(conflict.id)}
               >
-                {detailLoading ? <Spinner size={16} /> : <GitMerge size={16} />} Open merge view
-                <ArrowRight size={15} />
-              </button>
+                Open merge view
+              </Button>
             </div>
           ))}
         </div>
@@ -181,55 +188,51 @@ export function ConflictsView({
           detail ? (
             detail.kind === 'delete-edit' ? (
               <>
-                <button
-                  type="button"
-                  className="btn btn--danger-ghost"
+                <Button
+                  variant="danger-ghost"
                   data-testid="merge-delete"
                   disabled={saving}
+                  icon={saving ? <Spinner size={16} /> : <Trash2 size={16} />}
                   onClick={() => void saveResolution({ choice: 'delete' })}
                 >
-                  {saving ? <Spinner size={16} /> : <Trash2 size={16} />} Accept deletion
-                </button>
-                <button
-                  type="button"
-                  className="btn btn--primary"
+                  Accept deletion
+                </Button>
+                <Button
                   data-testid="merge-keep-edited"
                   disabled={saving}
+                  icon={saving ? <Spinner size={16} /> : <Check size={16} />}
                   onClick={() => void saveResolution({ choice: 'ours' })}
                 >
-                  {saving ? <Spinner size={16} /> : <Check size={16} />} Keep the edited file
-                </button>
+                  Keep the edited file
+                </Button>
               </>
             ) : (
               <>
-                <button type="button" className="btn btn--ghost" onClick={() => setDetail(null)}>
+                <Button variant="ghost" onClick={() => setDetail(null)}>
                   Cancel
-                </button>
-                <button
-                  type="button"
-                  className="btn btn--secondary"
+                </Button>
+                <Button
+                  variant="secondary"
                   data-testid="merge-use-ours"
                   onClick={() => setResultText(detail.ours.text ?? '')}
                 >
                   Use this computer
-                </button>
-                <button
-                  type="button"
-                  className="btn btn--secondary"
+                </Button>
+                <Button
+                  variant="secondary"
                   data-testid="merge-use-theirs"
                   onClick={() => setResultText(detail.theirs.text ?? '')}
                 >
                   Use {detail.otherDeviceName}
-                </button>
-                <button
-                  type="button"
-                  className="btn btn--primary"
+                </Button>
+                <Button
                   data-testid="merge-save"
                   disabled={saving}
+                  icon={saving ? <Spinner size={16} /> : <Check size={16} />}
                   onClick={() => void saveResolution({ choice: 'merge', content: resultText })}
                 >
-                  {saving ? <Spinner size={16} /> : <Check size={16} />} Save result
-                </button>
+                  Save result
+                </Button>
               </>
             )
           ) : undefined
@@ -243,19 +246,19 @@ export function ConflictsView({
                   <span className="eyebrow eyebrow--teal">This computer</span>
                   <strong>{detail.ours.deviceName}</strong>
                 </div>
-                <span className="pill pill--mint">{formatDateTime(detail.ours.createdAt)}</span>
+                <Pill tone="mint">{formatDateTime(detail.ours.createdAt)}</Pill>
               </header>
               <pre className="merge-pane__text" data-testid="merge-ours">
                 {detail.ours.text}
               </pre>
               <footer className="merge-pane__footer">
-                <button
-                  type="button"
-                  className="btn btn--secondary btn--sm"
+                <Button
+                  variant="secondary"
+                  size="sm"
                   onClick={() => setResultText(detail.ours.text ?? '')}
                 >
                   Use this
-                </button>
+                </Button>
               </footer>
             </div>
             <div className="merge-pane merge-pane--theirs">
@@ -264,19 +267,19 @@ export function ConflictsView({
                   <span className="eyebrow eyebrow--teal">Other computer</span>
                   <strong>{detail.theirs.deviceName}</strong>
                 </div>
-                <span className="pill pill--neutral">{formatDateTime(detail.theirs.createdAt)}</span>
+                <Pill tone="neutral">{formatDateTime(detail.theirs.createdAt)}</Pill>
               </header>
               <pre className="merge-pane__text" data-testid="merge-theirs">
                 {detail.theirs.text}
               </pre>
               <footer className="merge-pane__footer">
-                <button
-                  type="button"
-                  className="btn btn--secondary btn--sm"
+                <Button
+                  variant="secondary"
+                  size="sm"
                   onClick={() => setResultText(detail.theirs.text ?? '')}
                 >
                   Use this
-                </button>
+                </Button>
               </footer>
             </div>
             <div className="merge-pane merge-pane--result">
@@ -285,7 +288,7 @@ export function ConflictsView({
                   <span className="eyebrow eyebrow--teal">Result</span>
                   <strong>Edit freely, then save</strong>
                 </div>
-                <span className="pill pill--mint">Writes a new version</span>
+                <Pill tone="mint">Writes a new version</Pill>
               </header>
               <textarea
                 className="merge-pane__textarea"
@@ -304,16 +307,14 @@ export function ConflictsView({
         )}
         {detail && detail.kind === 'delete-edit' && (
           <div className="delete-edit-view" data-testid="merge-delete-edit">
-            <div className="callout callout--warn">
-              <FileWarning size={19} />
-              <div>
-                <strong>The edited version is kept while you decide</strong>
-                <span>
-                  {detail.ours.deviceName} edited this file. {detail.theirs.deviceName} deleted it.
-                  Nothing has been removed yet.
-                </span>
-              </div>
-            </div>
+            <Callout
+              tone="warn"
+              icon={<FileWarning size={19} />}
+              title="The edited version is kept while you decide"
+            >
+              {detail.ours.deviceName} edited this file. {detail.theirs.deviceName} deleted it.
+              Nothing has been removed yet.
+            </Callout>
             <div className="delete-edit-grid">
               <div className="merge-pane">
                 <header className="merge-pane__header">
@@ -345,15 +346,11 @@ export function ConflictsView({
             </div>
           </div>
         )}
-        {detailLoading && (
-          <div className="big-loading">
-            <Spinner size={24} /> Loading both versions…
-          </div>
-        )}
+        {detailLoading && <BigLoading size={24}>Loading both versions…</BigLoading>}
         {!detail && detailLoading === false && (
-          <div className="empty-inline">
+          <InlineMessage>
             <X size={16} /> This conflict is no longer open.
-          </div>
+          </InlineMessage>
         )}
       </Modal>
     </div>

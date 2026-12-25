@@ -13,7 +13,6 @@ import {
   Search,
   ShieldAlert,
   SkipForward,
-  Trash2,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type {
@@ -26,6 +25,18 @@ import type {
   RestoreSummary,
 } from '../../common/engine/types';
 import { errorText, invoke } from '../api';
+import { MetaTile, Pill, SummaryStat } from '../components/data-display';
+import { ItemIcon } from '../components/domain';
+import {
+  BigLoading,
+  Callout,
+  EmptyState,
+  InlineMessage,
+  Spinner,
+  type ToastItem,
+} from '../components/feedback';
+import { Button, Checkbox, RadioCards, TextInput } from '../components/forms';
+import { Modal } from '../components/layout';
 import {
   basename,
   formatBytes,
@@ -34,7 +45,6 @@ import {
   relativeTime,
   shortHash,
 } from '../format';
-import { Modal, Spinner, type ToastItem } from '../components/ui';
 
 interface RestoreViewProps {
   snapshot: EngineSnapshot;
@@ -253,45 +263,42 @@ export function RestoreView({
             checked before anything is written.
           </p>
         </div>
-        <button
-          type="button"
-          className="btn btn--secondary"
+        <Button
+          variant="secondary"
           data-testid="restore-refresh"
           disabled={refreshing}
+          icon={refreshing ? <Spinner size={16} /> : <RefreshCw size={16} />}
           onClick={() => void loadEntries(true)}
         >
-          {refreshing ? <Spinner size={16} /> : <RefreshCw size={16} />} Refresh list
-        </button>
+          Refresh list
+        </Button>
       </div>
 
       {error && (
-        <div className="callout callout--danger">
-          <AlertTriangle size={18} />
-          <div>
-            <strong>Could not load the backup list</strong>
-            <span>{error}</span>
-          </div>
-        </div>
+        <Callout
+          tone="danger"
+          icon={<AlertTriangle size={18} />}
+          title="Could not load the backup list"
+        >
+          {error}
+        </Callout>
       )}
 
       {loading ? (
-        <div className="big-loading">
-          <Spinner size={26} /> Reading the encrypted backup index…
-        </div>
+        <BigLoading size={26}>Reading the encrypted backup index…</BigLoading>
       ) : entries.length === 0 ? (
-        <div className="empty-state" data-testid="restore-empty">
-          <span className="empty-state__art">
-            <CloudDownload size={34} />
-          </span>
-          <h3>No backed-up files yet</h3>
-          <p>Once a protected item finishes its first backup, it appears here by its original path.</p>
-        </div>
+        <EmptyState
+          testId="restore-empty"
+          art={<CloudDownload size={34} />}
+          title="No backed-up files yet"
+          description="Once a protected item finishes its first backup, it appears here by its original path."
+        />
       ) : (
         <div className="restore-layout">
           <section className="restore-browser">
             <div className="restore-browser__search">
               <Search size={16} />
-              <input
+              <TextInput
                 data-testid="restore-search"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
@@ -300,14 +307,12 @@ export function RestoreView({
               />
             </div>
             <div className="restore-browser__toolbar">
-              <label className="checkbox-inline">
-                <input
-                  type="checkbox"
-                  checked={filtered.length > 0 && filtered.every((entry) => selected.has(entry.fileId))}
-                  onChange={(event) => toggleAll(event.target.checked)}
-                />
-                <span>Select all</span>
-              </label>
+              <Checkbox
+                variant="inline"
+                checked={filtered.length > 0 && filtered.every((entry) => selected.has(entry.fileId))}
+                onChange={toggleAll}
+                label="Select all"
+              />
               <span className="muted">
                 {selected.size} of {entries.length} selected
               </span>
@@ -332,26 +337,24 @@ export function RestoreView({
                       onChange={(event) => toggleSelected(entry.fileId, event.target.checked)}
                       aria-label={`Select ${entry.originalPath}`}
                     />
-                    <span className={`item-icon item-icon--file item-icon--sm${entry.deleted ? ' item-icon--deleted' : ''}`}>
-                      {entry.deleted ? <Trash2 size={15} /> : <FileText size={15} />}
-                    </span>
+                    <ItemIcon kind="file" size="sm" iconSize={15} deleted={entry.deleted} />
                     <span className="restore-row__copy">
                       <strong>{basename(entry.originalPath)}</strong>
                       <span title={entry.originalPath}>{entry.originalPath}</span>
                     </span>
                     <span className="restore-row__side">
                       {entry.deleted ? (
-                        <span className="pill pill--danger">Deleted</span>
+                        <Pill tone="danger">Deleted</Pill>
                       ) : (
                         <span className="muted">{formatBytes(entry.size)}</span>
                       )}
-                      <span className="pill pill--neutral">{entry.versions.length} v</span>
+                      <Pill tone="neutral">{entry.versions.length} v</Pill>
                     </span>
                   </div>
                 );
               })}
               {filtered.length === 0 && (
-                <div className="empty-inline">No files match “{search}”.</div>
+                <InlineMessage>No files match “{search}”.</InlineMessage>
               )}
             </div>
           </section>
@@ -360,18 +363,20 @@ export function RestoreView({
             {activeEntry ? (
               <>
                 <div className="restore-detail__head">
-                  <span className={`item-icon item-icon--${activeEntry.deleted ? 'deleted' : 'file'} item-icon--lg`}>
-                    {activeEntry.deleted ? <Trash2 size={24} /> : <FileText size={24} />}
-                  </span>
+                  <ItemIcon
+                    kind={activeEntry.deleted ? 'deleted' : 'file'}
+                    size="lg"
+                    iconSize={24}
+                  />
                   <div>
                     <div className="restore-detail__title">
                       <h3>{basename(activeEntry.originalPath)}</h3>
                       {activeEntry.deleted && (
-                        <span className="pill pill--danger">
+                        <Pill tone="danger">
                           Deleted {activeEntry.deletedAt ? relativeTime(activeEntry.deletedAt) : ''}
-                        </span>
+                        </Pill>
                       )}
-                      <span className="pill pill--neutral">{activeEntry.mode === 'sync' ? 'Sync' : 'Backup'}</span>
+                      <Pill tone="neutral">{activeEntry.mode === 'sync' ? 'Sync' : 'Backup'}</Pill>
                     </div>
                     <p className="restore-detail__path" data-testid="restore-active-path">
                       {activeEntry.originalPath}
@@ -380,18 +385,13 @@ export function RestoreView({
                 </div>
 
                 <div className="restore-detail__grid">
-                  <div className="meta-tile">
-                    <span>Protected item</span>
-                    <strong>{activeEntry.itemName}</strong>
-                  </div>
-                  <div className="meta-tile">
-                    <span>Original folder</span>
-                    <strong title={activeEntry.originalRoot}>{activeEntry.originalRoot}</strong>
-                  </div>
-                  <div className="meta-tile">
-                    <span>Versions kept</span>
-                    <strong>{activeEntry.versions.length}</strong>
-                  </div>
+                  <MetaTile label="Protected item" value={activeEntry.itemName} />
+                  <MetaTile
+                    label="Original folder"
+                    value={activeEntry.originalRoot}
+                    title={activeEntry.originalRoot}
+                  />
+                  <MetaTile label="Versions kept" value={activeEntry.versions.length} />
                 </div>
 
                 <div className="restore-versions">
@@ -427,10 +427,10 @@ export function RestoreView({
                             <strong>
                               {formatDateTime(version.createdAt)}
                               {version.isCurrent && !version.deleted && (
-                                <span className="pill pill--mint">Current</span>
+                                <Pill tone="mint">Current</Pill>
                               )}
-                              {version.deleted && <span className="pill pill--danger">Deleted</span>}
-                              <span className="pill pill--neutral">{kindLabel(version.kind)}</span>
+                              {version.deleted && <Pill tone="danger">Deleted</Pill>}
+                              <Pill tone="neutral">{kindLabel(version.kind)}</Pill>
                             </strong>
                             <span>
                               {formatBytes(version.size)} · {version.deviceName} · {shortHash(version.contentHash)}
@@ -443,36 +443,47 @@ export function RestoreView({
                 </div>
 
                 <div className="restore-actions">
-                  <button
-                    type="button"
-                    className="btn btn--primary btn--lg"
+                  <Button
+                    size="lg"
                     data-testid="download-selected"
                     disabled={busy !== null || selected.size === 0}
+                    icon={
+                      busy === 'choose' || busy === 'download' ? (
+                        <Spinner size={17} />
+                      ) : (
+                        <Download size={17} />
+                      )
+                    }
                     onClick={() => void chooseTargetAndDownload()}
                   >
-                    {busy === 'choose' || busy === 'download' ? <Spinner size={17} /> : <Download size={17} />}
                     Download selected ({selected.size})
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn--secondary btn--lg"
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="lg"
                     data-testid="quick-restore-selected"
                     disabled={busy !== null || selected.size === 0}
+                    icon={
+                      busy === 'quick-selected' ? (
+                        <Spinner size={17} />
+                      ) : (
+                        <RotateCcw size={17} />
+                      )
+                    }
                     onClick={quickSelected}
                   >
-                    {busy === 'quick-selected' ? <Spinner size={17} /> : <RotateCcw size={17} />}
                     Quick restore selected
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn--secondary btn--lg"
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="lg"
                     data-testid="quick-restore-all"
                     disabled={busy !== null}
+                    icon={busy === 'quick-all' ? <Spinner size={17} /> : <FolderTree size={17} />}
                     onClick={quickAll}
                   >
-                    {busy === 'quick-all' ? <Spinner size={17} /> : <FolderTree size={17} />}
                     Quick restore everything
-                  </button>
+                  </Button>
                 </div>
                 <p className="restore-actions__hint">
                   Download saves selected files to any folder. Quick restore puts them back at their
@@ -489,7 +500,9 @@ export function RestoreView({
                         each original root.
                       </span>
                     </div>
-                    <span className="pill pill--neutral">{roots.length} root{roots.length === 1 ? '' : 's'}</span>
+                    <Pill tone="neutral">
+                      {roots.length} root{roots.length === 1 ? '' : 's'}
+                    </Pill>
                   </div>
                   <div className="mapping-rows">
                     {roots.map((root) => (
@@ -498,7 +511,7 @@ export function RestoreView({
                           {root}
                         </span>
                         <ArrowRight size={15} />
-                        <input
+                        <TextInput
                           data-testid="restore-mapping-input"
                           value={mappings[root] ?? root}
                           onChange={(event) =>
@@ -513,7 +526,7 @@ export function RestoreView({
                 </div>
               </>
             ) : (
-              <div className="empty-inline">Select a file on the left to see its versions.</div>
+              <InlineMessage>Select a file on the left to see its versions.</InlineMessage>
             )}
           </section>
         </div>
@@ -537,25 +550,23 @@ export function RestoreView({
         size="md"
         footer={
           <>
-            <button
-              type="button"
-              className="btn btn--ghost"
+            <Button
+              variant="ghost"
               onClick={() => {
                 setDecisionConflicts([]);
                 setPendingRequest(null);
               }}
             >
               Cancel restore
-            </button>
-            <button
-              type="button"
-              className="btn btn--primary"
+            </Button>
+            <Button
               data-testid="restore-confirm-policy"
               disabled={busy !== null}
+              icon={busy === 'policy' ? <Spinner size={16} /> : <ArrowRight size={16} />}
               onClick={confirmPolicy}
             >
-              {busy === 'policy' ? <Spinner size={16} /> : <ArrowRight size={16} />} Continue restore
-            </button>
+              Continue restore
+            </Button>
           </>
         }
       >
@@ -570,40 +581,33 @@ export function RestoreView({
             <span className="muted">…and {decisionConflicts.length - 8} more existing files.</span>
           )}
         </div>
-        <div className="radio-cards radio-cards--compact">
-          {(
-            [
-              [
-                'replace',
-                'Replace existing files',
+        <RadioCards
+          name="restore-policy"
+          value={policy}
+          onChange={setPolicy}
+          className="radio-cards--compact"
+          options={[
+            {
+              value: 'replace',
+              label: 'Replace existing files',
+              description:
                 'Overwrite the different file at the destination with the restored version.',
-              ],
-              [
-                'keep_both',
-                'Keep both',
-                'Leave the existing file and save the restored copy beside it.',
-              ],
-              ['skip', 'Skip existing files', 'Keep existing files and report them as skipped.'],
-            ] as Array<[Policy, string, string]>
-          ).map(([value, label, description]) => (
-            <label
-              key={value}
-              className={`radio-card${policy === value ? ' radio-card--active' : ''}`}
-              data-testid={`restore-policy-${value}`}
-            >
-              <input
-                type="radio"
-                name="restore-policy"
-                checked={policy === value}
-                onChange={() => setPolicy(value)}
-              />
-              <div>
-                <strong>{label}</strong>
-                <span>{description}</span>
-              </div>
-            </label>
-          ))}
-        </div>
+              testId: 'restore-policy-replace',
+            },
+            {
+              value: 'keep_both',
+              label: 'Keep both',
+              description: 'Leave the existing file and save the restored copy beside it.',
+              testId: 'restore-policy-keep_both',
+            },
+            {
+              value: 'skip',
+              label: 'Skip existing files',
+              description: 'Keep existing files and report them as skipped.',
+              testId: 'restore-policy-skip',
+            },
+          ]}
+        />
       </Modal>
 
       <Modal
@@ -613,40 +617,32 @@ export function RestoreView({
         onClose={() => setSummary(null)}
         size="lg"
         footer={
-          <button
-            type="button"
-            className="btn btn--primary"
-            data-testid="restore-summary-close"
-            onClick={() => setSummary(null)}
-          >
+          <Button data-testid="restore-summary-close" onClick={() => setSummary(null)}>
             Done
-          </button>
+          </Button>
         }
       >
         {summary && (
           <div className="restore-summary" data-testid="restore-summary">
             <div className="restore-summary__stats">
-              <div className="summary-stat summary-stat--ok">
-                <CheckCircle2 size={20} />
-                <div>
-                  <strong>{summary.restored.length}</strong>
-                  <span>Restored</span>
-                </div>
-              </div>
-              <div className="summary-stat summary-stat--skip">
-                <SkipForward size={20} />
-                <div>
-                  <strong>{summary.skipped.length}</strong>
-                  <span>Skipped</span>
-                </div>
-              </div>
-              <div className="summary-stat summary-stat--fail">
-                <ShieldAlert size={20} />
-                <div>
-                  <strong>{summary.failed.length}</strong>
-                  <span>Failed</span>
-                </div>
-              </div>
+              <SummaryStat
+                tone="ok"
+                icon={<CheckCircle2 size={20} />}
+                value={summary.restored.length}
+                label="Restored"
+              />
+              <SummaryStat
+                tone="skip"
+                icon={<SkipForward size={20} />}
+                value={summary.skipped.length}
+                label="Skipped"
+              />
+              <SummaryStat
+                tone="fail"
+                icon={<ShieldAlert size={20} />}
+                value={summary.failed.length}
+                label="Failed"
+              />
             </div>
             {summary.restored.length > 0 && (
               <div className="summary-section">
@@ -690,14 +686,15 @@ export function RestoreView({
                       <strong>{item.path || 'Unnamed file'}</strong>
                       <span>{item.reason}</span>
                       {item.previousVersionId && (
-                        <button
-                          type="button"
-                          className="btn btn--secondary btn--sm"
+                        <Button
+                          variant="secondary"
+                          size="sm"
                           data-testid="restore-previous-version"
+                          icon={<RotateCcw size={14} />}
                           onClick={() => restorePrevious(item)}
                         >
-                          <RotateCcw size={14} /> Restore previous version instead
-                        </button>
+                          Restore previous version instead
+                        </Button>
                       )}
                     </div>
                   </div>

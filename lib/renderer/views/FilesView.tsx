@@ -1,26 +1,22 @@
 import {
   AlertTriangle,
-  ChevronRight,
   Clock,
   FileText,
   Folder,
   GitMerge,
-  History,
   Plus,
   ShieldCheck,
   UploadCloud,
 } from 'lucide-react';
 import { useRef, useState, type DragEvent, type ReactNode } from 'react';
-import type { EngineSnapshot, ItemView } from '../../common/engine/types';
+import type { EngineSnapshot } from '../../common/engine/types';
 import { errorText, invoke } from '../api';
-import { pauseReasonText, relativeTime } from '../format';
-import {
-  ModeBadge,
-  ProcessingFilesList,
-  Spinner,
-  StatusBadge,
-  type ToastItem,
-} from '../components/ui';
+import { relativeTime } from '../format';
+import { Pill, ProcessingFilesList, StatCard } from '../components/data-display';
+import { ProtectedItemCard } from '../components/domain';
+import { Callout, EmptyState, Spinner, type ToastItem } from '../components/feedback';
+import { Button } from '../components/forms';
+import { SectionHeading } from '../components/layout';
 
 interface FilesViewProps {
   snapshot: EngineSnapshot;
@@ -110,46 +106,44 @@ export function FilesView({
   return (
     <div className="view view--files" data-testid="files-view">
       <div className="stat-grid">
-        <div className="stat-card">
-          <span className="stat-card__icon stat-card__icon--teal">
-            <ShieldCheck size={20} />
-          </span>
-          <div>
-            <span className="stat-card__label">Protected items</span>
-            <strong>{snapshot.items.length}</strong>
-            <small>{snapshot.items.filter((item) => item.mode === 'sync').length} in Sync mode</small>
-          </div>
-        </div>
-        <div className="stat-card">
-          <span className="stat-card__icon stat-card__icon--mint">
-            <FileText size={20} />
-          </span>
-          <div>
-            <span className="stat-card__label">Files watched</span>
-            <strong>{totalFiles}</strong>
-            <small>Changes copied within seconds</small>
-          </div>
-        </div>
-        <div className="stat-card">
-          <span className="stat-card__icon stat-card__icon--blue">
-            <Clock size={20} />
-          </span>
-          <div>
-            <span className="stat-card__label">Last backup</span>
-            <strong className="stat-card__strong--sm">{relativeTime(snapshot.lastBackupAt)}</strong>
-            <small>{snapshot.lastBackupAt ? 'Confirmed by the backup destination' : 'Add a file to begin'}</small>
-          </div>
-        </div>
-        <div className={`stat-card${snapshot.conflicts.length > 0 ? ' stat-card--attention' : ''}`}>
-          <span className="stat-card__icon stat-card__icon--amber">
-            <GitMerge size={20} />
-          </span>
-          <div>
-            <span className="stat-card__label">Needs a decision</span>
-            <strong>{snapshot.conflicts.length}</strong>
-            <small>{snapshot.conflicts.length > 0 ? 'Open Conflicts to resolve' : 'Nothing waiting on you'}</small>
-          </div>
-        </div>
+        <StatCard
+          icon={<ShieldCheck size={20} />}
+          tone="teal"
+          label="Protected items"
+          value={snapshot.items.length}
+          hint={`${snapshot.items.filter((item) => item.mode === 'sync').length} in Sync mode`}
+        />
+        <StatCard
+          icon={<FileText size={20} />}
+          tone="mint"
+          label="Files watched"
+          value={totalFiles}
+          hint="Changes copied within seconds"
+        />
+        <StatCard
+          icon={<Clock size={20} />}
+          tone="blue"
+          label="Last backup"
+          value={relativeTime(snapshot.lastBackupAt)}
+          smallValue
+          hint={
+            snapshot.lastBackupAt
+              ? 'Confirmed by the backup destination'
+              : 'Add a file to begin'
+          }
+        />
+        <StatCard
+          icon={<GitMerge size={20} />}
+          tone="amber"
+          label="Needs a decision"
+          value={snapshot.conflicts.length}
+          attention={snapshot.conflicts.length > 0}
+          hint={
+            snapshot.conflicts.length > 0
+              ? 'Open Conflicts to resolve'
+              : 'Nothing waiting on you'
+          }
+        />
       </div>
 
       <div
@@ -177,25 +171,23 @@ export function FilesView({
         </div>
         <div className="dropzone__actions">
           <div className="split-button">
-            <button
-              type="button"
-              className="btn btn--primary"
+            <Button
+              variant="primary"
               data-testid="add-folder-button"
               disabled={busy}
               onClick={() => void addFromDialog('folder')}
+              icon={busy ? <Spinner size={16} /> : <Folder size={17} />}
             >
-              {busy ? <Spinner size={16} /> : <Folder size={17} />}
               Add folder
-            </button>
-            <button
-              type="button"
-              className="btn btn--primary split-button__caret"
+            </Button>
+            <Button
+              variant="primary"
+              className="split-button__caret"
               aria-label="More add options"
               aria-expanded={menuOpen}
               onClick={() => setMenuOpen((open) => !open)}
-            >
-              <Plus size={16} />
-            </button>
+              icon={<Plus size={16} />}
+            />
             {menuOpen && (
               <div className="split-menu">
                 <button
@@ -214,114 +206,65 @@ export function FilesView({
         </div>
       </div>
 
-      <div className="section-heading">
-        <div>
-          <h2>Your protected items</h2>
-          <p>
-            Each item shows one status. “Backed up” appears only after the destination confirms the
-            upload.
-          </p>
-        </div>
-        {snapshot.queueCount > 0 && (
-          <span className="pill pill--warn">
-            <Spinner size={12} /> {snapshot.queueCount} queued
-          </span>
-        )}
-      </div>
+      <SectionHeading
+        title="Your protected items"
+        description="Each item shows one status. “Backed up” appears only after the destination confirms the upload."
+        aside={
+          snapshot.queueCount > 0 ? (
+            <Pill tone="warn">
+              <Spinner size={12} /> {snapshot.queueCount} queued
+            </Pill>
+          ) : undefined
+        }
+      />
 
       <ProcessingFilesList files={snapshot.processingFiles} title="Files being processed" />
 
       {activeItems.length === 0 ? (
-        <div className="empty-state" data-testid="files-empty">
-          <span className="empty-state__art">
-            <Folder size={34} />
-          </span>
-          <h3>Nothing protected yet</h3>
-          <p>
-            Choose a folder of documents, a project, or a single important file. ElfSync encrypts
-            every saved change and copies it to your backup folder.
-          </p>
-          <div className="empty-state__actions">
-            <button
-              type="button"
-              className="btn btn--primary"
-              disabled={busy}
-              onClick={() => void addFromDialog('folder')}
-            >
-              <Folder size={17} /> Add your first folder
-            </button>
-            <button
-              type="button"
-              className="btn btn--secondary"
-              disabled={busy}
-              onClick={() => void addFromDialog('file')}
-            >
-              <FileText size={17} /> Add a file
-            </button>
-          </div>
-        </div>
+        <EmptyState
+          testId="files-empty"
+          art={<Folder size={34} />}
+          title="Nothing protected yet"
+          description="Choose a folder of documents, a project, or a single important file. ElfSync encrypts every saved change and copies it to your backup folder."
+          actions={
+            <>
+              <Button
+                variant="primary"
+                disabled={busy}
+                onClick={() => void addFromDialog('folder')}
+                icon={<Folder size={17} />}
+              >
+                Add your first folder
+              </Button>
+              <Button
+                variant="secondary"
+                disabled={busy}
+                onClick={() => void addFromDialog('file')}
+                icon={<FileText size={17} />}
+              >
+                Add a file
+              </Button>
+            </>
+          }
+        />
       ) : (
         <div className="item-list" data-testid="items-list">
           {activeItems.map((item) => (
-            <ItemRow key={item.id} item={item} onOpen={() => onOpenItem(item.id)} />
+            <ProtectedItemCard key={item.id} item={item} onOpen={() => onOpenItem(item.id)} />
           ))}
         </div>
       )}
 
       {errorCount > 0 && (
-        <div className="callout callout--danger view-callout">
-          <AlertTriangle size={18} />
-          <div>
-            <strong>{errorCount} item{errorCount === 1 ? '' : 's'} need attention</strong>
-            <span>Open the item to see what happened. Queued changes are kept, never silently skipped.</span>
-          </div>
-        </div>
+        <Callout
+          tone="danger"
+          className="view-callout"
+          icon={<AlertTriangle size={18} />}
+          title={`${errorCount} item${errorCount === 1 ? '' : 's'} need attention`}
+        >
+          Open the item to see what happened. Queued changes are kept, never silently skipped.
+        </Callout>
       )}
     </div>
-  );
-}
-
-function ItemRow({ item, onOpen }: { item: ItemView; onOpen: () => void }): ReactNode {
-  const pauseText = item.paused ? pauseReasonText(item.pauseReason) : null;
-  return (
-    <button
-      type="button"
-      className={`item-card item-card--${item.status}`}
-      data-testid={`item-card-${item.id}`}
-      data-item-name={item.name}
-      onClick={onOpen}
-    >
-      <span className={`item-icon item-icon--${item.type}`}>
-        {item.type === 'folder' ? <Folder size={22} /> : <FileText size={22} />}
-      </span>
-      <span className="item-card__main">
-        <span className="item-card__top">
-          <strong className="item-card__name">{item.name}</strong>
-          <ModeBadge mode={item.mode} />
-          {item.conflictCount > 0 && (
-            <span className="pill pill--danger">
-              <GitMerge size={12} /> {item.conflictCount} conflict{item.conflictCount === 1 ? '' : 's'}
-            </span>
-          )}
-        </span>
-        <span className="item-card__path" title={item.path}>
-          {item.path}
-        </span>
-        {pauseText && <span className="item-card__pause">{pauseText}</span>}
-        {item.error && !pauseText && <span className="item-card__error">{item.error}</span>}
-        <span className="item-card__meta">
-          <span>
-            <FileText size={13} /> {item.fileCount} file{item.fileCount === 1 ? '' : 's'}
-          </span>
-          <span>
-            <History size={13} /> Last backup {relativeTime(item.lastBackupAt)}
-          </span>
-        </span>
-      </span>
-      <span className="item-card__side">
-        <StatusBadge status={item.status} />
-        <ChevronRight size={19} className="item-card__chevron" />
-      </span>
-    </button>
   );
 }

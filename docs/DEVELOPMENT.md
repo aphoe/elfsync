@@ -54,13 +54,19 @@ lib/common/engine/          plain TypeScript engine (no Electron)
   crypto.ts vault.ts objects.ts records.ts ignore.ts merge.ts watcher.ts
   state.ts engine.ts paths.ts decrypt.ts password-rules.ts constants.ts types.ts
   storage/types.ts fake-drive.ts google-oauth.ts google-drive.ts
+lib/common/api/             shared API types used by main, preload, utility and renderer
 lib/decrypt-cli/            offline decryption CLI
 lib/browser/                Electron main process, tray, notifications, OAuth, safeStorage,
-                            engine bridge, window manager and splash
-lib/preload_realm/          narrow contextBridge preload API
-lib/utility/                engine utility-process host and RPC methods
+  api/                      engine bridge, window manager, splash and main-process API handlers
+lib/preload_realm/          narrow contextBridge preload API and api/ implementation
+lib/utility/                engine utility-process host and api/ RPC methods
 lib/common/                 shared API types, errors and tray-status logic
 lib/renderer/               React + Vite UI (colours #1C7573, #70DDCD, #EFF9F8, #112F36)
+  api/                      checked window.elfsync bridge
+  views/                    screen-level views (setup, lock, files, detail, restore, activity, settings)
+  components/               reusable components grouped by namespace:
+    brand/ data-display/ domain/ feedback/ forms/ layout/ navigation/
+  hooks/                    shared renderer hooks such as toasts
 spec/unit/                  Vitest unit and integration tests against the fake Drive
 spec/contracts/             shared storage adapter contract suite
 spec/drive/                 real Google Drive test suite (owner credentials)

@@ -1,4 +1,4 @@
-import type { EngineSnapshot, NotifyEvent } from './engine/types';
+import type { EngineSnapshot, NotifyEvent } from '../engine/types';
 
 export interface AccountStatus {
   signedIn: boolean;

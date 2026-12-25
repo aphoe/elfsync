@@ -5,7 +5,6 @@ import {
   Eye,
   FileText,
   Filter,
-  Folder,
   FolderOpen,
   GitMerge,
   History,
@@ -38,14 +37,19 @@ import {
   relativeTime,
   shortHash,
 } from '../format';
+import { ModeBadge, Pill, ProcessingFilesList, StatusBadge } from '../components/data-display';
+import { ItemIcon } from '../components/domain';
 import {
-  Modal,
-  ModeBadge,
-  ProcessingFilesList,
+  BigLoading,
+  Callout,
+  EmptyState,
+  InlineMessage,
+  InlineSpinner,
   Spinner,
-  StatusBadge,
   type ToastItem,
-} from '../components/ui';
+} from '../components/feedback';
+import { Button, LinkButton, RadioCards } from '../components/forms';
+import { Modal, Panel } from '../components/layout';
 
 interface ItemDetailViewProps {
   snapshot: EngineSnapshot;
@@ -250,21 +254,17 @@ export function ItemDetailView({
   if (loading && !detail) {
     return (
       <div className="view">
-        <div className="big-loading">
-          <Spinner size={26} /> Loading item…
-        </div>
+        <BigLoading size={26}>Loading item…</BigLoading>
       </div>
     );
   }
   if (!detail || !item) {
     return (
       <div className="view">
-        <button type="button" className="link-btn" onClick={onBack}>
+        <LinkButton onClick={onBack}>
           <ArrowLeft size={15} /> Back to files
-        </button>
-        <div className="empty-state">
-          <h3>That item is no longer protected</h3>
-        </div>
+        </LinkButton>
+        <EmptyState title="That item is no longer protected" />
       </div>
     );
   }
@@ -279,9 +279,7 @@ export function ItemDetailView({
 
       <div className="detail-hero">
         <div className="detail-hero__main">
-          <span className={`item-icon item-icon--${item.type} item-icon--lg`}>
-            {item.type === 'folder' ? <Folder size={28} /> : <FileText size={28} />}
-          </span>
+          <ItemIcon kind={item.type} size="lg" iconSize={28} />
           <div className="detail-hero__copy">
             <div className="detail-hero__title">
               <h2>{item.name}</h2>
@@ -306,11 +304,10 @@ export function ItemDetailView({
         </div>
         <div className="detail-hero__actions">
           {item.paused ? (
-            <button
-              type="button"
-              className="btn btn--primary"
+            <Button
               data-testid="resume-item"
               disabled={busyAction !== null}
+              icon={busyAction === 'resume' ? <Spinner size={16} /> : <Play size={16} />}
               onClick={() =>
                 void runAction('resume', async () => {
                   await invoke('resumeItem', { itemId });
@@ -318,14 +315,14 @@ export function ItemDetailView({
                 })
               }
             >
-              {busyAction === 'resume' ? <Spinner size={16} /> : <Play size={16} />} Resume
-            </button>
+              Resume
+            </Button>
           ) : (
-            <button
-              type="button"
-              className="btn btn--secondary"
+            <Button
+              variant="secondary"
               data-testid="pause-item"
               disabled={busyAction !== null}
+              icon={<Pause size={16} />}
               onClick={() =>
                 void runAction('pause', async () => {
                   await invoke('pauseItem', { itemId });
@@ -333,67 +330,55 @@ export function ItemDetailView({
                 })
               }
             >
-              <Pause size={16} /> Pause
-            </button>
+              Pause
+            </Button>
           )}
-          <button
-            type="button"
-            className="btn btn--secondary"
+          <Button
+            variant="secondary"
             data-testid="detail-backup-now"
             disabled={busyAction !== null}
+            icon={busyAction === 'backup' ? <Spinner size={16} /> : <RefreshCw size={16} />}
             onClick={backupNow}
           >
-            {busyAction === 'backup' ? <Spinner size={16} /> : <RefreshCw size={16} />} Back up now
-          </button>
-          <button
-            type="button"
-            className="btn btn--ghost"
+            Back up now
+          </Button>
+          <Button
+            variant="ghost"
+            icon={<FolderOpen size={16} />}
             onClick={() =>
               void invoke('app.showItemInFolder', { path: item.path }).catch(() => undefined)
             }
           >
-            <FolderOpen size={16} /> Show in Explorer
-          </button>
+            Show in Explorer
+          </Button>
         </div>
       </div>
 
       {pauseText && (
-        <div className="callout callout--warn">
-          <AlertTriangle size={18} />
-          <div>
-            <strong>This item is paused</strong>
-            <span>{pauseText}</span>
-          </div>
-        </div>
+        <Callout tone="warn" icon={<AlertTriangle size={18} />} title="This item is paused">
+          {pauseText}
+        </Callout>
       )}
       {item.error && !pauseText && (
-        <div className="callout callout--danger">
-          <AlertTriangle size={18} />
-          <div>
-            <strong>Needs attention</strong>
-            <span>{item.error}</span>
-          </div>
-        </div>
+        <Callout tone="danger" icon={<AlertTriangle size={18} />} title="Needs attention">
+          {item.error}
+        </Callout>
       )}
       {item.conflictCount > 0 && (
-        <button type="button" className="callout callout--conflict" onClick={onOpenConflicts}>
-          <GitMerge size={18} />
-          <div>
-            <strong>
-              {item.conflictCount} conflict{item.conflictCount === 1 ? '' : 's'} need your decision
-            </strong>
-            <span>Open the merge view to compare this computer with the other one.</span>
-          </div>
-        </button>
+        <Callout
+          tone="conflict"
+          icon={<GitMerge size={18} />}
+          title={`${item.conflictCount} conflict${item.conflictCount === 1 ? '' : 's'} need your decision`}
+          onClick={onOpenConflicts}
+        >
+          Open the merge view to compare this computer with the other one.
+        </Callout>
       )}
 
-      <section className="panel">
-        <div className="panel__heading">
-          <div>
-            <h3>Mode</h3>
-            <p>Choose whether only this computer uploads, or every linked computer shares changes.</p>
-          </div>
-        </div>
+      <Panel
+        title="Mode"
+        description="Choose whether only this computer uploads, or every linked computer shares changes."
+      >
         <div className="mode-cards">
           <button
             type="button"
@@ -423,26 +408,24 @@ export function ItemDetailView({
             </span>
           </button>
         </div>
-      </section>
+      </Panel>
 
-      <section className="panel">
-        <div className="panel__heading">
-          <div>
-            <h3>Files & version history</h3>
-            <p>
-              Every change is uploaded. Saves within the same {snapshot.settings.versionGroupMinutes}{' '}
-              minutes count as one version; the last {snapshot.settings.versionsToKeep} versions are kept.
-            </p>
-          </div>
-        </div>
+      <Panel
+        title="Files & version history"
+        description={
+          <>
+            Every change is uploaded. Saves within the same{' '}
+            {snapshot.settings.versionGroupMinutes} minutes count as one version; the last{' '}
+            {snapshot.settings.versionsToKeep} versions are kept.
+          </>
+        }
+      >
         <ProcessingFilesList
           files={snapshot.processingFiles.filter((file) => file.itemId === itemId)}
           title="Files being processed in this item"
         />
         {detail.files.length === 0 ? (
-          <div className="empty-inline">
-            <Spinner size={16} /> Waiting for the first file scan…
-          </div>
+          <InlineSpinner>Waiting for the first file scan…</InlineSpinner>
         ) : (
           <div className="file-history-list">
             {detail.files.map((file) => {
@@ -459,9 +442,9 @@ export function ItemDetailView({
                         <span className="file-history__path">{file.relativePath}</span>
                       </div>
                       {file.deleted && (
-                        <span className="pill pill--danger">
+                        <Pill tone="danger">
                           Deleted {file.deletedAt ? relativeTime(file.deletedAt) : ''}
-                        </span>
+                        </Pill>
                       )}
                     </div>
                     <div className="file-history__meta">
@@ -487,43 +470,45 @@ export function ItemDetailView({
                               <strong>
                                 {formatDateTime(version.createdAt)}
                               </strong>
-                              {version.isCurrent && <span className="pill pill--mint">Current</span>}
-                              {version.deleted && <span className="pill pill--danger">Deleted</span>}
-                              <span className="pill pill--neutral">{kindLabel(version.kind)}</span>
+                              {version.isCurrent && <Pill tone="mint">Current</Pill>}
+                              {version.deleted && <Pill tone="danger">Deleted</Pill>}
+                              <Pill tone="neutral">{kindLabel(version.kind)}</Pill>
                               {group.savesInGroup > 1 && (
-                                <span className="pill pill--neutral">
-                                  {group.savesInGroup} saves grouped
-                                </span>
+                                <Pill tone="neutral">{group.savesInGroup} saves grouped</Pill>
                               )}
                             </div>
                             <span className="version-row__meta">
-                              {formatBytes(version.size)} · {version.deviceName} · {shortHash(version.contentHash)}
+                              {formatBytes(version.size)} · {version.deviceName} ·{' '}
+                              {shortHash(version.contentHash)}
                             </span>
                           </div>
                           <div className="version-row__actions">
-                            <button
-                              type="button"
-                              className="btn btn--ghost btn--sm"
+                            <Button
+                              variant="ghost"
+                              size="sm"
                               disabled={version.deleted}
+                              icon={<Eye size={14} />}
                               onClick={() => void previewVersion(file.relativePath, version)}
                             >
-                              <Eye size={14} /> Preview
-                            </button>
+                              Preview
+                            </Button>
                             {!version.isCurrent && !version.deleted && (
-                              <button
-                                type="button"
-                                className="btn btn--secondary btn--sm"
+                              <Button
+                                variant="secondary"
+                                size="sm"
                                 data-testid="restore-version"
                                 disabled={busyAction !== null}
+                                icon={
+                                  busyAction === `restore-${version.id}` ? (
+                                    <Spinner size={14} />
+                                  ) : (
+                                    <RotateCcw size={14} />
+                                  )
+                                }
                                 onClick={() => restoreVersion(version)}
                               >
-                                {busyAction === `restore-${version.id}` ? (
-                                  <Spinner size={14} />
-                                ) : (
-                                  <RotateCcw size={14} />
-                                )}
                                 Restore
-                              </button>
+                              </Button>
                             )}
                           </div>
                         </div>
@@ -535,20 +520,19 @@ export function ItemDetailView({
             })}
           </div>
         )}
-      </section>
+      </Panel>
 
       {item.type === 'folder' && (
-        <section className="panel">
-          <div className="panel__heading">
-            <div>
-              <h3>Ignore rules</h3>
-              <p>
-                Gitignore-style patterns, one per line. ElfSync never reads your project’s own{' '}
-                <code>.gitignore</code>, so <code>.env</code> and secrets stay protected.
-              </p>
-            </div>
-            <Filter size={18} />
-          </div>
+        <Panel
+          title="Ignore rules"
+          description={
+            <>
+              Gitignore-style patterns, one per line. ElfSync never reads your project’s own{' '}
+              <code>.gitignore</code>, so <code>.env</code> and secrets stay protected.
+            </>
+          }
+          aside={<Filter size={18} />}
+        >
           <textarea
             className="textarea textarea--mono"
             data-testid="ignore-rules"
@@ -562,25 +546,23 @@ export function ItemDetailView({
             spellCheck={false}
           />
           <div className="panel__actions">
-            <button
-              type="button"
-              className="btn btn--secondary"
+            <Button
+              variant="secondary"
               data-testid="preview-ignore"
               disabled={busyAction !== null}
+              icon={busyAction === 'preview-ignore' ? <Spinner size={16} /> : <Eye size={16} />}
               onClick={() => void runIgnorePreview()}
             >
-              {busyAction === 'preview-ignore' ? <Spinner size={16} /> : <Eye size={16} />} Preview
-              which files are skipped
-            </button>
-            <button
-              type="button"
-              className="btn btn--primary"
+              Preview which files are skipped
+            </Button>
+            <Button
               data-testid="save-ignore"
               disabled={busyAction !== null || !rulesDirty}
+              icon={busyAction === 'save-rules' ? <Spinner size={16} /> : <Save size={16} />}
               onClick={saveRules}
             >
-              {busyAction === 'save-rules' ? <Spinner size={16} /> : <Save size={16} />} Save rules
-            </button>
+              Save rules
+            </Button>
           </div>
           {ignorePreview && (
             <div className="ignore-preview" data-testid="ignore-preview">
@@ -616,31 +598,27 @@ export function ItemDetailView({
               </div>
             </div>
           )}
-        </section>
+        </Panel>
       )}
 
-      <section className="panel panel--danger">
-        <div className="panel__heading">
-          <div>
-            <h3>Stop protecting this item</h3>
-            <p>
-              You can keep its existing encrypted backup for restores, or remove the backup as well.
-            </p>
-          </div>
-          <ShieldOff size={18} />
-        </div>
-        <button
-          type="button"
-          className="btn btn--danger-ghost"
+      <Panel
+        tone="danger"
+        title="Stop protecting this item"
+        description="You can keep its existing encrypted backup for restores, or remove the backup as well."
+        aside={<ShieldOff size={18} />}
+      >
+        <Button
+          variant="danger-ghost"
           data-testid="stop-protecting"
+          icon={<Trash2 size={16} />}
           onClick={() => {
             setKeepBackup(true);
             setStopOpen(true);
           }}
         >
-          <Trash2 size={16} /> Stop protecting…
-        </button>
-      </section>
+          Stop protecting…
+        </Button>
+      </Panel>
 
       <Modal
         open={stopOpen}
@@ -650,54 +628,41 @@ export function ItemDetailView({
         size="sm"
         footer={
           <>
-            <button type="button" className="btn btn--ghost" onClick={() => setStopOpen(false)}>
+            <Button variant="ghost" onClick={() => setStopOpen(false)}>
               Cancel
-            </button>
-            <button
-              type="button"
-              className={`btn ${keepBackup ? 'btn--primary' : 'btn--danger'}`}
+            </Button>
+            <Button
+              variant={keepBackup ? 'primary' : 'danger'}
               data-testid="confirm-stop"
               disabled={busyAction === 'stop'}
+              icon={busyAction === 'stop' ? <Spinner size={16} /> : <Trash2 size={16} />}
               onClick={confirmStop}
             >
-              {busyAction === 'stop' ? <Spinner size={16} /> : <Trash2 size={16} />}
               {keepBackup ? 'Stop protecting, keep backup' : 'Stop and remove backup'}
-            </button>
+            </Button>
           </>
         }
       >
-        <div className="radio-cards">
-          <label className={`radio-card${keepBackup ? ' radio-card--active' : ''}`}>
-            <input
-              type="radio"
-              name="stop-mode"
-              checked={keepBackup}
-              onChange={() => setKeepBackup(true)}
-            />
-            <div>
-              <strong>Keep the existing backup (recommended)</strong>
-              <span>
-                ElfSync stops watching this item, but its encrypted versions remain available to
-                browse and restore.
-              </span>
-            </div>
-          </label>
-          <label className={`radio-card radio-card--danger${!keepBackup ? ' radio-card--active' : ''}`}>
-            <input
-              type="radio"
-              name="stop-mode"
-              checked={!keepBackup}
-              onChange={() => setKeepBackup(false)}
-            />
-            <div>
-              <strong>Remove its existing backup</strong>
-              <span>
-                Stops watching and removes this item’s encrypted files, records and history from the
-                backup destination. This cannot be undone.
-              </span>
-            </div>
-          </label>
-        </div>
+        <RadioCards
+          name="stop-mode"
+          value={keepBackup ? 'keep' : 'remove'}
+          onChange={(value) => setKeepBackup(value === 'keep')}
+          options={[
+            {
+              value: 'keep',
+              label: 'Keep the existing backup (recommended)',
+              description:
+                'ElfSync stops watching this item, but its encrypted versions remain available to browse and restore.',
+            },
+            {
+              value: 'remove',
+              tone: 'danger',
+              label: 'Remove its existing backup',
+              description:
+                'Stops watching and removes this item’s encrypted files, records and history from the backup destination. This cannot be undone.',
+            },
+          ]}
+        />
       </Modal>
 
       <Modal
@@ -712,22 +677,20 @@ export function ItemDetailView({
         size="lg"
       >
         {preview?.loading ? (
-          <div className="big-loading">
-            <Spinner size={24} /> Decrypting a temporary preview…
-          </div>
+          <BigLoading size={24}>Decrypting a temporary preview…</BigLoading>
         ) : preview?.error ? (
-          <div className="callout callout--danger">
-            <AlertTriangle size={18} />
-            <div>
-              <strong>Preview unavailable</strong>
-              <span>{preview.error}</span>
-            </div>
-          </div>
+          <Callout
+            tone="danger"
+            icon={<AlertTriangle size={18} />}
+            title="Preview unavailable"
+          >
+            {preview.error}
+          </Callout>
         ) : preview?.binary ? (
-          <div className="empty-inline">
+          <InlineMessage>
             <FileText size={18} /> This is a binary file, so there is no text preview. It can still
             be restored and verified by hash.
-          </div>
+          </InlineMessage>
         ) : (
           <pre className="preview-code" data-testid="preview-text">
             {preview?.text ?? ''}

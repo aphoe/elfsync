@@ -1,43 +1,24 @@
 import { AlertTriangle, ShieldCheck } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { EngineSnapshot } from '../common/engine/types';
 import type { AppBootstrap, AuthStatus } from '../common/api';
 import { errorText, invoke } from './api';
 import { faviconUrl } from './assets';
-import { LockScreen } from './components/LockScreen';
-import { MainShell, type MainTab } from './components/MainShell';
-import { SetupWizard } from './components/SetupWizard';
-import { ToastStack, type ToastItem } from './components/ui';
-
-let toastCounter = 0;
+import { ToastStack } from './components/feedback';
+import { Button } from './components/forms';
+import { MainShell, type MainTab } from './components/layout';
+import { useToasts } from './hooks/useToasts';
+import { LockScreen } from './views/LockScreen';
+import { SetupWizard } from './views/SetupWizard';
 
 export function App(): ReactNode {
   const [boot, setBoot] = useState<AppBootstrap | null>(null);
   const [snapshot, setSnapshot] = useState<EngineSnapshot | null>(null);
   const [auth, setAuth] = useState<AuthStatus | null>(null);
-  const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [initialTab, setInitialTab] = useState<MainTab>('files');
   const [wizardPending, setWizardPending] = useState(false);
   const [fatal, setFatal] = useState<string | null>(null);
-  const dismissTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
-
-  const dismissToast = useCallback((id: string): void => {
-    const timer = dismissTimers.current.get(id);
-    if (timer) clearTimeout(timer);
-    dismissTimers.current.delete(id);
-    setToasts((current) => current.filter((toast) => toast.id !== id));
-  }, []);
-
-  const showToast = useCallback(
-    (toast: Omit<ToastItem, 'id'>): void => {
-      toastCounter += 1;
-      const id = `toast-${Date.now()}-${toastCounter}`;
-      setToasts((current) => [...current.slice(-4), { ...toast, id }]);
-      const timer = setTimeout(() => dismissToast(id), 6500);
-      dismissTimers.current.set(id, timer);
-    },
-    [dismissToast],
-  );
+  const { toasts, showToast, dismissToast } = useToasts();
 
   const refreshSnapshot = useCallback(async (): Promise<void> => {
     const next = await invoke<EngineSnapshot>('getSnapshot');
@@ -112,9 +93,7 @@ export function App(): ReactNode {
         </span>
         <h1>ElfSync could not open</h1>
         <p>{fatal}</p>
-        <button type="button" className="btn btn--primary" onClick={() => window.location.reload()}>
-          Try again
-        </button>
+        <Button onClick={() => window.location.reload()}>Try again</Button>
       </div>
     );
   } else if (!boot || !snapshot || !auth) {
@@ -169,12 +148,7 @@ export function App(): ReactNode {
   return (
     <>
       {content}
-      <ToastStack
-        toasts={toasts}
-        onDismiss={(id) => {
-          dismissToast(id);
-        }}
-      />
+      <ToastStack toasts={toasts} onDismiss={dismissToast} />
     </>
   );
 }
