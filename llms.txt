@@ -1,0 +1,50 @@
+# ElfSync
+
+ElfSync is a free, open-source desktop app for encrypted file backup and file sync. ElfSync encrypts chosen files on the computer before upload, backs them up automatically to storage the user controls, keeps file version history and deleted files, and restores them with one password or a recovery key. Windows 10/11 x64 and Google Drive are available now; macOS, Linux and more backup destinations are planned. ElfSync is built with Electron so it can expand to macOS and Linux later.
+
+## Available now
+
+- Platform: Windows 10/11 x64.
+- Backup destination: Google Drive using only the `drive.file` scope.
+- Client-side encryption of file contents and change records before upload with libsodium XChaCha20-Poly1305 and Argon2id.
+- Automatic file backup with a 2-second quiet period, offline queue, restart recovery, startup, sleep and hourly reconciliation.
+- File sync between linked computers with automatic text merge and conflict copies for same-line or binary conflicts.
+- File version history: 10 versions per file, with saves within 10-minute windows counted as one version.
+- Deleted files kept restorable for 90 days.
+- Default file size limit 10 MB, raiseable to 100 MB.
+- Restore in the app, on a new computer, or with the included offline decryption tool without Google sign-in.
+- Windows system tray, notifications, start with Windows, and remembered password through Electron `safeStorage`.
+
+## Planned
+
+- macOS build.
+- Linux build.
+- More backup destinations behind the storage adapter interface.
+
+There are no dates or promises for planned items.
+
+## Key facts
+
+- Free and open source under AGPL-3.0-only.
+- File contents and change records are encrypted before upload; file and folder names stay readable at the destination.
+- Original files on the computer stay unencrypted.
+- Google can see file and folder names, approximate sizes and change times, but cannot read file contents or change records.
+- ElfSync requests only the `drive.file` scope and cannot see the rest of the user's Google Drive.
+- There is no email password reset. Losing both the password and recovery key makes the files unrecoverable.
+- The offline decryption tool needs no Google sign-in, but does need the password or recovery key.
+- The Windows installer is unsigned and no release has been published. ElfSync must not be the only copy of important files until the owner tests in PROGRESS.md pass.
+- No macOS or Linux build exists yet.
+
+## Links
+
+- [README](README.md)
+- [Installation and build guide](docs/INSTALLATION.md)
+- [Google Drive setup](docs/GOOGLE_SETUP.md)
+- [Recovery and offline decryption](docs/RECOVERY.md)
+- [Security model](docs/SECURITY_MODEL.md)
+- [Development guide](docs/DEVELOPMENT.md)
+- [Backup format](FORMAT.md)
+- [Progress and owner tests](PROGRESS.md)
+- [Specification](SPEC.md)
+- [Source repository](https://github.com/aphoe/elfsync)
+- [Project page](https://elfsync.com/open-source)

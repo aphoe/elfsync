@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
 export default defineConfig({
-  root: path.resolve('apps/desktop/src/renderer'),
+  root: path.resolve('lib/renderer'),
   base: './',
   publicDir: path.resolve('assets'),
   plugins: [react()],

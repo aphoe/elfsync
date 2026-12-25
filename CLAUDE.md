@@ -36,7 +36,7 @@ them in `opencode.jsonc`. Use the project-local skills:
    or delete the owner's real files.
 8. Never mark a section 9 acceptance test as passed unless it ran and passed in
    this build. Say plainly what was not tested.
-9. The engine in `packages/engine` contains no Electron code. Only the Drive
+9. The engine in `lib/common/engine` contains no Electron code. Only the Drive
    adapter and OAuth helper contain Google-specific code. The renderer has no
    Node access; it talks to the main process through the checked preload API.
 
@@ -57,17 +57,21 @@ them in `opencode.jsonc`. Use the project-local skills:
 
 ## Layout
 
-- `packages/engine/src/` — plain TypeScript engine: vault, crypto, storage
+- `lib/browser/` — Electron main process, window manager, tray, notifications,
+  safeStorage, OAuth and `api/` handlers.
+- `lib/preload_realm/` — narrow contextBridge API and `api/`.
+- `lib/common/` — shared API types (`api/`), errors, tray status and the plain
+  TypeScript engine in `engine/` (no Electron code): vault, crypto, storage
   interface, fake Drive, Google Drive adapter/OAuth, watcher, ignore rules,
   state, sync/conflict logic, restore and offline decryption helpers.
-- `packages/decrypt-cli/src/` — standalone offline decryption tool.
-- `apps/desktop/src/main/` — Electron main process, tray, safeStorage, OAuth
-  browser launch and engine utility-process host.
-- `apps/desktop/src/preload/` — narrow contextBridge API.
-- `apps/desktop/src/renderer/` — React UI.
-- `tests/unit/` — Vitest unit and integration tests.
-- `tests/e2e/` — Playwright Electron tests.
-- `scripts/` — build, verify, icon and real-Drive test scripts.
+- `lib/utility/` — engine utility-process host and `api/` RPC methods.
+- `lib/renderer/` — React UI: `api/`, `views/` (screens) and `components/`
+  namespaces (`brand`, `data-display`, `domain`, `feedback`, `forms`, `layout`,
+  `navigation`) plus `hooks/`.
+- `lib/decrypt-cli/` — standalone offline decryption tool.
+- `spec/unit/`, `spec/contracts/`, `spec/drive/`, `spec/e2e/` — Vitest,
+  storage-contract, real Google Drive and Playwright Electron tests.
+- `script/` — build, verify, icon and real-Drive test scripts.
 
 ## Security rules
 

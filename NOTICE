@@ -6,7 +6,7 @@ the terms of the GNU Affero General Public License as published by the Free
 Software Foundation, version 3 only (AGPL-3.0-only). See LICENSE for the full
 licence text.
 
-Source code: https://github.com/Afolabi-Legunsen/ElfSync
+Source code: https://github.com/aphoe/elfsync
 
 Superpowers workflow skills are vendored under .opencode/skills/ under the MIT
 License; see .opencode/skills/SUPERPOWERS-LICENSE.txt.

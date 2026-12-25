@@ -3,14 +3,26 @@
   "productName": "ElfSync",
   "version": "1.0.0",
   "private": true,
-  "description": "Your files, quietly kept. Encrypted backup and sync for Windows.",
+  "description": "Free, open-source encrypted file backup and sync for the desktop. Windows 10/11 and Google Drive work today; macOS, Linux and more destinations are planned.",
+  "keywords": [
+    "encrypted file backup",
+    "open-source backup app",
+    "client-side encryption",
+    "automatic file backup",
+    "file sync",
+    "file version history",
+    "Dropbox alternative",
+    "Windows backup software",
+    "encrypted Google Drive backup"
+  ],
+  "homepage": "https://elfsync.com/open-source",
   "license": "AGPL-3.0-only",
   "author": "Afolabi Legunsen",
   "type": "module",
   "main": "dist-electron/main.cjs",
   "repository": {
     "type": "git",
-    "url": "https://github.com/Afolabi-Legunsen/ElfSync"
+    "url": "https://github.com/aphoe/elfsync"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
@@ -18,13 +30,13 @@
     "test": "vitest run",
     "test:unit": "vitest run",
     "test:e2e": "npm run build && playwright test",
-    "test:drive": "tsx scripts/test-drive.ts",
+    "test:drive": "tsx script/test-drive.ts",
     "build": "npm run build:main && npm run build:renderer",
-    "build:main": "node scripts/build-main.mjs",
+    "build:main": "node script/build-main.mjs",
     "build:renderer": "vite build",
-    "build:cli": "node scripts/build-main.mjs",
+    "build:cli": "node script/build-main.mjs",
     "dist:win": "npm run build && electron-builder --win nsis --x64",
-    "verify": "node scripts/verify.mjs",
+    "verify": "node script/verify.mjs",
     "start": "electron .",
     "dev": "npm run build && electron ."
   },

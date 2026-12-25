@@ -16,11 +16,10 @@
     "types": ["node", "vite/client"]
   },
   "include": [
-    "apps/**/*.ts",
-    "apps/**/*.tsx",
-    "packages/**/*.ts",
-    "tests/**/*.ts",
-    "scripts/**/*.ts",
+    "lib/**/*.ts",
+    "lib/**/*.tsx",
+    "spec/**/*.ts",
+    "script/**/*.ts",
     "*.ts"
   ],
   "exclude": ["node_modules", "dist-electron", "dist-renderer", "release"]

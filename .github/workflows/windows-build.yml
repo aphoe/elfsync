@@ -1,0 +1,45 @@
+name: Windows build
+
+on:
+  push:
+    branches:
+      - master
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Write embedded Google OAuth client
+        shell: pwsh
+        env:
+          GOOGLE_CLIENT_JSON: ${{ secrets.GOOGLE_CLIENT_JSON }}
+        run: |
+          if (-not $env:GOOGLE_CLIENT_JSON) {
+            throw "Repository secret GOOGLE_CLIENT_JSON is not set"
+          }
+          Set-Content -Path google-client.json -Value $env:GOOGLE_CLIENT_JSON -Encoding utf8NoBOM
+
+      - name: Verify, test and build installer
+        run: npm run verify
+
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ElfSync-Windows-${{ github.run_number }}
+          path: |
+            release/ElfSync-Setup-*.exe
+            release/*.blockmap
+          if-no-files-found: error

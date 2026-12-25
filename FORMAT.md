@@ -2,7 +2,7 @@
 
 This document describes the on-disk and Google Drive format written by ElfSync
 1.0.0. It is public so that files can be recovered even if the ElfSync project
-is abandoned. The same implementation in `packages/engine` is used by the
+is abandoned. The same implementation in `lib/common/engine` is used by the
 desktop app, the fake test destination and the separate offline decryption
 tool.
 
@@ -191,7 +191,7 @@ the object and reports the previous usable version ID when one exists.
 
 ### Published test vector
 
-The crypto implementation is tested in `tests/unit/crypto.test.ts` against the
+The crypto implementation is tested in `spec/unit/crypto.test.ts` against the
 developer-friendly AEAD_XCHACHA20_POLY1305 vector in Appendix A.3.1 of
 `draft-irtf-cfrg-xchacha-03` (key, nonce, AAD, plaintext, ciphertext and tag all
 match), plus tamper, wrong-AAD and key-swap rejection tests.
