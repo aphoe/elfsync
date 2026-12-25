@@ -10,7 +10,7 @@ ElfSync is a free, open-source desktop app that encrypts chosen files on your co
 
 ## Project status
 
-ElfSync is in pre-release development. The Windows installer is unsigned, no release has been published, and builds come from source or the GitHub Actions workflow. ElfSync must not be the only copy of important files until the owner tests listed under **Needs owner** in [PROGRESS.md](PROGRESS.md) pass, including real Google Drive checks and a clean-machine restore.
+ElfSync 1.0.0 is the first public release. Download it from the [latest release](https://github.com/aphoe/elfsync/releases/latest). It is an early release: the Windows installer is unsigned, and a full restore on a separate, clean Windows machine has not been tested yet. ElfSync must not be the only copy of important files until the owner tests listed under **Needs owner** in [PROGRESS.md](PROGRESS.md) pass, including real Google Drive checks and a clean-machine restore.
 
 ## Supported platforms and backup destinations
 
@@ -61,7 +61,13 @@ Suggested alt text: ElfSync Settings screen with the About ElfSync modal showing
 
 ## How do I install ElfSync on Windows?
 
-ElfSync is Windows backup software available now for Windows 10/11 x64. No release is published yet, so build from source.
+ElfSync is Windows backup software available now for Windows 10/11 x64.
+
+1. Download the installer from the [latest release](https://github.com/aphoe/elfsync/releases/latest).
+2. Run it. The installer is unsigned, so Windows SmartScreen may show a warning.
+3. Click **Connect Google Drive**, set a password and save your recovery key.
+
+### Build from source
 
 Requirements:
 
@@ -69,8 +75,6 @@ Requirements:
 - Node.js 22 or newer and npm (tested with Node 25 and npm 11).
 - Internet access during `npm install` and the first installer build.
 - No Visual Studio build tools are needed because ElfSync uses no native addons.
-
-Build from source:
 
 ```powershell
 git clone https://github.com/aphoe/elfsync.git
@@ -86,7 +90,7 @@ npm start
 npm run dist:win
 ```
 
-A self-builder needs a Google Cloud project with the Google Drive API enabled, the `drive.file` scope and a Desktop app OAuth client saved as `google-client.json` in the repository root. Never commit that file. `npm run build` and `npm run dist:win` embed it into the app, so users of the installer only click **Connect Google Drive**. Without it, the app still runs but Google Drive is unavailable. The installer is unsigned, so Windows SmartScreen may warn you, and no release is published yet.
+A self-builder needs a Google Cloud project with the Google Drive API enabled, the `drive.file` scope and a Desktop app OAuth client saved as `google-client.json` in the repository root. Never commit that file. `npm run build` and `npm run dist:win` embed it into the app, so users of the installer only click **Connect Google Drive**. Without it, the app still runs but Google Drive is unavailable. An installer you build is unsigned, so Windows SmartScreen may warn you.
 
 The comprehensive step-by-step guide is [docs/INSTALLATION.md](docs/INSTALLATION.md). Google Cloud and OAuth details are in [docs/GOOGLE_SETUP.md](docs/GOOGLE_SETUP.md). The same build supports the **Restore an existing one** path when you install ElfSync on another computer.
 
@@ -203,7 +207,7 @@ Yes. ElfSync has a Sync mode for linked computers, where every linked computer u
 
 ### Why does Windows SmartScreen show a warning?
 
-The current Windows installer is unsigned, so Windows SmartScreen may show a warning when you first run it. Signing is planned before public release; only run an installer built from this repository or provided through the project's official GitHub repository.
+The current Windows installer is unsigned, so Windows SmartScreen may show a warning when you first run it. Only run an installer that you built from this repository or downloaded from its [releases page](https://github.com/aphoe/elfsync/releases).
 
 ## Roadmap
 
@@ -227,7 +231,7 @@ ElfSync plans a macOS build, a Linux build and more backup destinations. Windows
 - Only Windows 10/11 x64 is available now; macOS and Linux are planned.
 - The installer is unsigned, so Windows SmartScreen warns new users until signing is configured with `CSC_LINK` and `CSC_KEY_PASSWORD`.
 - Remembered vault keys and Google refresh tokens use Windows DPAPI through Electron `safeStorage`, which protects against other Windows users but not other programs running as the same user.
-- Automatic updates are built in but disabled until a signed release is published with a provider; `ELS_ENABLE_UPDATES=1` is required to switch update checks on.
+- Automatic updates are built in but disabled until a signed release is published with a provider; `ELS_ENABLE_UPDATES=1` is required to switch update checks on. Until then, check the [releases page](https://github.com/aphoe/elfsync/releases) for new versions.
 - Mobile apps are not available.
 
 ### Google Drive-specific

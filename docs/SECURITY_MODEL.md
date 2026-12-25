@@ -79,7 +79,7 @@ Keep the Google password, its two-step backup codes and the recovery key somewhe
 
 ### Windows-specific
 
-- Windows 10/11 x64 is the only available platform. The installer is unsigned and no release is published yet.
+- Windows 10/11 x64 is the only available platform. The installer on the [releases page](https://github.com/aphoe/elfsync/releases) is unsigned.
 - Windows SmartScreen warns new users until signing is configured.
 - Remembered vault keys and Google refresh tokens use Electron `safeStorage` (Windows DPAPI), which protects against other Windows users but not other programs running as the same user.
 - Mobile apps are not available.

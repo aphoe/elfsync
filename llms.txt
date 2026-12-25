@@ -32,7 +32,7 @@ There are no dates or promises for planned items.
 - ElfSync requests only the `drive.file` scope and cannot see the rest of the user's Google Drive.
 - There is no email password reset. Losing both the password and recovery key makes the files unrecoverable.
 - The offline decryption tool needs no Google sign-in, but does need the password or recovery key.
-- The Windows installer is unsigned and no release has been published. ElfSync must not be the only copy of important files until the owner tests in PROGRESS.md pass.
+- ElfSync 1.0.0 is the first public release. It is an early release, and the Windows installer is unsigned. ElfSync must not be the only copy of important files until the owner tests in PROGRESS.md pass.
 - No macOS or Linux build exists yet.
 
 ## Links
@@ -46,5 +46,6 @@ There are no dates or promises for planned items.
 - [Backup format](FORMAT.md)
 - [Progress and owner tests](PROGRESS.md)
 - [Specification](SPEC.md)
+- [Download the latest release](https://github.com/aphoe/elfsync/releases/latest)
 - [Source repository](https://github.com/aphoe/elfsync)
 - [Project page](https://elfsync.com/open-source)
