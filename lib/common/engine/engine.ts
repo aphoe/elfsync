@@ -210,7 +210,6 @@ export class ElfSyncEngine extends EventEmitter {
   private processAgain = false;
   private tickBusy = false;
   private pollBusy = false;
-  private reconcileBusy = false;
   private restoreInProgress = false;
   private rootStatus: 'ok' | 'trashed' | 'missing' | 'unknown' = 'unknown';
 
@@ -1167,9 +1166,10 @@ export class ElfSyncEngine extends EventEmitter {
 
   async reconcileAll(): Promise<void> {
     if (!this.isUnlocked() || this.restoreInProgress) return;
-    if (this.reconcileBusy) return;
-    this.reconcileBusy = true;
-    try {
+    // Never drop overlapping scans: explicit callers (backupNow, tests, UI)
+    // must wait for their pass instead of returning while a tick scan is busy.
+    await this.withKeyLock('@reconcile-all', async () => {
+      if (!this.isUnlocked() || this.restoreInProgress) return;
       await this.purgeExpiredDeleted();
       for (const item of [...this.state.items]) {
         if (!item.active || !item.localPaths[this.state.localDeviceId]) continue;
@@ -1178,9 +1178,7 @@ export class ElfSyncEngine extends EventEmitter {
       }
       this.state.lastReconcileAt = this.now().toISOString();
       await this.persist();
-    } finally {
-      this.reconcileBusy = false;
-    }
+    });
   }
 
   async reconcileItem(itemId: string): Promise<void> {
@@ -3010,54 +3008,63 @@ export class ElfSyncEngine extends EventEmitter {
       localPaths: { ...item.localPaths, [this.state.localDeviceId]: localPath },
       updatedAt: nowIso,
     };
-    applyRemoteOp(this.state, { type: 'upsertItem', item: next });
-    this.enqueueRecordJob(itemId, [{ type: 'upsertItem', item: next }]);
+    const restoreWasRunning = this.restoreInProgress;
+    this.restoreInProgress = true;
+    try {
+      // Pause background scans while the local path is visible but the
+      // baseline files are still being written, or a scan could enqueue a
+      // deletion for files that are about to appear.
+      applyRemoteOp(this.state, { type: 'upsertItem', item: next });
+      this.enqueueRecordJob(itemId, [{ type: 'upsertItem', item: next }]);
 
-    for (const file of this.state.files.filter((entry) => entry.itemId === itemId && !this.state.removedFileIds[entry.id])) {
-      const heads = headsForFile(this.state, file.id);
-      if (heads.length !== 1 || heads[0]!.deleted) continue;
-      const head = heads[0]!;
-      const destination = path.join(rootDir, ...file.relativePath.split('/'));
-      let existing = false;
-      let existingHash: string | null = null;
-      try {
-        const stats = await lstat(destination);
-        if (stats.isFile()) {
-          existing = true;
-          existingHash = hashContent(new Uint8Array(await readFile(destination)));
-        }
-      } catch {
-        existing = false;
-      }
-      if (existing && existingHash !== head.contentHash) {
-        if (policy === 'overwrite') {
-          await this.writeSyncFileContent(item, file, head, destination);
-          this.state.localHeadByFile[file.id] = head.id;
-        } else if (policy === 'keep_both') {
-          const ext = path.extname(destination);
-          const base = path.basename(destination, ext);
-          let index = 1;
-          let copy = path.join(path.dirname(destination), `${base} (local copy ${index})${ext}`);
-          while (existsSync(copy)) {
-            index += 1;
-            copy = path.join(path.dirname(destination), `${base} (local copy ${index})${ext}`);
+      for (const file of this.state.files.filter((entry) => entry.itemId === itemId && !this.state.removedFileIds[entry.id])) {
+        const heads = headsForFile(this.state, file.id);
+        if (heads.length !== 1 || heads[0]!.deleted) continue;
+        const head = heads[0]!;
+        const destination = path.join(rootDir, ...file.relativePath.split('/'));
+        let existing = false;
+        let existingHash: string | null = null;
+        try {
+          const stats = await lstat(destination);
+          if (stats.isFile()) {
+            existing = true;
+            existingHash = hashContent(new Uint8Array(await readFile(destination)));
           }
-          await rename(destination, copy);
-          await this.writeSyncFileContent(item, file, head, destination);
-          this.state.localHeadByFile[file.id] = head.id;
-        } else {
-          // Keep the existing local file untouched. Its localHead stays unset
-          // so a later local edit becomes a conflict/merge rather than an
-          // overwrite; remote content is not forced over it.
-          delete this.state.localHeadByFile[file.id];
+        } catch {
+          existing = false;
         }
-      } else {
-        this.state.localHeadByFile[file.id] = head.id;
-        if (!existing) await this.writeSyncFileContent(item, file, head, destination);
+        if (existing && existingHash !== head.contentHash) {
+          if (policy === 'overwrite') {
+            await this.writeSyncFileContent(item, file, head, destination);
+            this.state.localHeadByFile[file.id] = head.id;
+          } else if (policy === 'keep_both') {
+            const ext = path.extname(destination);
+            const base = path.basename(destination, ext);
+            let index = 1;
+            let copy = path.join(path.dirname(destination), `${base} (local copy ${index})${ext}`);
+            while (existsSync(copy)) {
+              index += 1;
+              copy = path.join(path.dirname(destination), `${base} (local copy ${index})${ext}`);
+            }
+            await rename(destination, copy);
+            await this.writeSyncFileContent(item, file, head, destination);
+            this.state.localHeadByFile[file.id] = head.id;
+          } else {
+            // Keep the existing local file untouched. Its localHead stays unset
+            // so a later local edit becomes a conflict/merge rather than an
+            // overwrite; remote content is not forced over it.
+            delete this.state.localHeadByFile[file.id];
+          }
+        } else {
+          this.state.localHeadByFile[file.id] = head.id;
+          if (!existing) await this.writeSyncFileContent(item, file, head, destination);
+        }
       }
+      await this.persist();
+      await this.processQueue().catch(() => undefined);
+    } finally {
+      this.restoreInProgress = restoreWasRunning;
     }
-    await this.persist();
-    await this.processQueue().catch(() => undefined);
     await this.startWatcherForItem(next);
     return { needsDecision: false, conflicts: plan.conflicts, item: this.toItemView(next) };
   }
