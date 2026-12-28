@@ -1,7 +1,7 @@
 {
   "name": "elfsync",
   "productName": "ElfSync",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Free, open-source encrypted file backup and sync for the desktop. Windows 10/11 and Google Drive work today; macOS, Linux and more destinations are planned.",
   "keywords": [

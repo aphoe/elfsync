@@ -57,8 +57,8 @@ them in `opencode.jsonc`. Use the project-local skills:
 
 ## Layout
 
-- `lib/browser/` — Electron main process, window manager, tray, notifications,
-  safeStorage, OAuth and `api/` handlers.
+- `lib/browser/` — Electron main process, window manager, tray and balloon
+  tips, safeStorage, OAuth and `api/` handlers.
 - `lib/preload_realm/` — narrow contextBridge API and `api/`.
 - `lib/common/` — shared API types (`api/`), errors, tray status and the plain
   TypeScript engine in `engine/` (no Electron code): vault, crypto, storage

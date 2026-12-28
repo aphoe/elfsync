@@ -1,6 +1,7 @@
 import { app } from 'electron';
 import os from 'node:os';
 import path from 'node:path';
+import { resolveAppIdentity } from '../common/app-identity';
 
 export interface AppConfig {
   testMode: boolean;
@@ -22,12 +23,9 @@ export function initializeConfig(): AppConfig {
   if (process.env.ELS_USER_DATA) {
     app.setPath('userData', path.resolve(process.env.ELS_USER_DATA));
   }
-  if (testMode) {
-    // Keep test notifications from stealing focus on the developer desktop.
-    app.setAppUserModelId('com.elfsync.app.test');
-  } else {
-    app.setAppUserModelId('com.elfsync.app');
-  }
+  const identity = resolveAppIdentity(testMode);
+  app.setName(identity.displayName);
+  app.setAppUserModelId(identity.appUserModelId);
 
   const profileDir = process.env.ELS_PROFILE_DIR
     ? path.resolve(process.env.ELS_PROFILE_DIR)

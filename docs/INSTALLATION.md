@@ -2,7 +2,7 @@
 
 This guide builds ElfSync on Windows from source code. ElfSync is a desktop app built with Electron. Windows 10/11 x64 is the first supported platform, and Google Drive is the first backup destination available now. macOS, Linux and more backup destinations are planned.
 
-No release has been published yet. The installer built from source is unsigned, and Windows SmartScreen may show a warning when you run it. Do not use ElfSync as the only copy of important files until the owner tests listed under **Needs owner** in [PROGRESS.md](../PROGRESS.md) have passed.
+To install ElfSync without building it, download the installer from the [latest release](https://github.com/aphoe/elfsync/releases/latest). Release installers and the ones you build from source are unsigned, and Windows SmartScreen may show a warning when you run it. Do not use ElfSync as the only copy of important files until the owner tests listed under **Needs owner** in [PROGRESS.md](../PROGRESS.md) have passed.
 
 ## 1. Requirements
 
@@ -82,7 +82,7 @@ These steps are written with Google Drive as the available destination today:
 5. Save the recovery key as a file, print it, or both. The key is displayed as 16 groups of 4 characters. Setup continues only after the last 6 characters are re-typed and the "I saved it" box is checked. Do not save the key inside a folder you will protect; the app warns if the chosen file is inside a protected folder.
 6. Add the first file or folder. Folders include subfolders. New folders start with node_modules/, .git/, *.tmp, ~$* and Thumbs.db; the project's own .gitignore is never read so secrets such as .env are protected.
 
-The main window has six areas: **Files**, **Item detail**, **Conflicts**, **Restore**, **Activity** and **Settings**. Closing the window hides ElfSync to the system tray; the tray icon shows idle, working, paused or needs-attention and its menu has Open, Pause, Resume, Back up now and Quit.
+The main window has six areas: **Files**, **Item detail**, **Conflicts**, **Restore**, **Activity** and **Settings**. Closing the window hides ElfSync to the system tray; the tray icon shows idle, an animated ElfSync loader while backup or sync is running, paused or needs-attention, and its menu has Open, Pause, Resume, Back up now and Quit. Windows toast notifications are not shown; a single ElfSync balloon tip appears when a backup finishes.
 
 ## 7. Test the build
 
@@ -139,7 +139,7 @@ The workflow runs on `windows-latest` with Node 22, writes `google-client.json` 
 - **Google Drive is unavailable in the app:** confirm `google-client.json` is in the repository root and rebuild with `npm run build`. A build without that file removes any stale embedded copy from `dist-electron`. Self-builder overrides are listed in [GOOGLE_SETUP.md](GOOGLE_SETUP.md).
 - **Sign-in stops after 7 days:** the Google Cloud OAuth app is still in Testing mode. Publish it as In production. See [GOOGLE_SETUP.md](GOOGLE_SETUP.md).
 - **A build made with another Google project cannot see the backup:** Google Drive file access belongs to the Google project that created the files. Use the same project or restore with the offline decryption tool. See the project ownership trap in [GOOGLE_SETUP.md](GOOGLE_SETUP.md).
-- **Windows SmartScreen warns about the installer:** the installer is unsigned. Build it from this repository or wait for a signed release.
+- **Windows SmartScreen warns about the installer:** the installer is unsigned. Only run one that you built from this repository or downloaded from its [releases page](https://github.com/aphoe/elfsync/releases).
 - **`npm run test:drive` exits with code 2:** `google-client.json` is missing or invalid. Follow [GOOGLE_SETUP.md](GOOGLE_SETUP.md).
 - **Node or Electron install fails:** use Node 22 or newer and check internet access for the first install and Electron download.
 

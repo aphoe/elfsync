@@ -2,9 +2,8 @@ import { BrowserWindow, nativeImage, shell } from 'electron';
 import path from 'node:path';
 import type { AppEvent } from '../common/api';
 import { APP_NAME, APP_TAGLINE, SOURCE_URL } from '../common/engine/constants';
-import type { EngineSnapshot, NotifyEvent } from '../common/engine/types';
+import type { EngineSnapshot } from '../common/engine/types';
 import { rendererIndexPath, resourcePath, type AppConfig } from './config';
-import { showOsNotification } from './notifications';
 import { SPLASH_HEIGHT, SPLASH_WIDTH, buildSplashHtml, resolveSplashMinMs } from './splash';
 
 export interface WindowManagerOptions {
@@ -18,7 +17,6 @@ export class WindowManager {
   private splashShownAt = 0;
   private splashCloseTimer: ReturnType<typeof setTimeout> | null = null;
   private splashSafetyTimer: ReturnType<typeof setTimeout> | null = null;
-  private trayHintShown = false;
   private quitting = false;
 
   constructor(private readonly options: WindowManagerOptions) {}
@@ -188,15 +186,6 @@ export class WindowManager {
       if (keepTray) {
         event.preventDefault();
         window.hide();
-        if (!this.trayHintShown && !this.options.config.testMode) {
-          this.trayHintShown = true;
-          const notification: NotifyEvent = {
-            kind: 'info' as NotifyEvent['kind'],
-            title: 'ElfSync is still running',
-            body: 'Your files are still being watched from the system tray.',
-          };
-          showOsNotification(notification, this.options.config.testMode);
-        }
       }
     });
     window.on('closed', () => {
