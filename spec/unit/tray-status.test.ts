@@ -79,6 +79,23 @@ describe('tray icon state', () => {
     expect(computeTrayState(snapshot({ queueCount: 2 })).status).toBe('working');
     expect(computeTrayState(snapshot({ items: [item('uploading')] })).status).toBe('working');
     expect(computeTrayState(snapshot({ items: [item('waiting_for_connection')] })).status).toBe('working');
+    expect(
+      computeTrayState(
+        snapshot({
+          processingFiles: [
+            {
+              itemId: 'item-1',
+              itemName: 'docs',
+              relativePath: 'notes.txt',
+              progress: 0.5,
+              stage: 'queued',
+              waiting: false,
+              deleting: false,
+            },
+          ],
+        }),
+      ).status,
+    ).toBe('working');
   });
 
   it('shows paused for a paused item, global pause, disk full or root issue', () => {

@@ -82,7 +82,7 @@ These steps are written with Google Drive as the available destination today:
 5. Save the recovery key as a file, print it, or both. The key is displayed as 16 groups of 4 characters. Setup continues only after the last 6 characters are re-typed and the "I saved it" box is checked. Do not save the key inside a folder you will protect; the app warns if the chosen file is inside a protected folder.
 6. Add the first file or folder. Folders include subfolders. New folders start with node_modules/, .git/, *.tmp, ~$* and Thumbs.db; the project's own .gitignore is never read so secrets such as .env are protected.
 
-The main window has six areas: **Files**, **Item detail**, **Conflicts**, **Restore**, **Activity** and **Settings**. Closing the window hides ElfSync to the system tray; the tray icon shows idle, working, paused or needs-attention and its menu has Open, Pause, Resume, Back up now and Quit.
+The main window has six areas: **Files**, **Item detail**, **Conflicts**, **Restore**, **Activity** and **Settings**. Closing the window hides ElfSync to the system tray; the tray icon shows idle, an animated ElfSync loader while backup or sync is running, paused or needs-attention, and its menu has Open, Pause, Resume, Back up now and Quit. Windows toast notifications are not shown; a single ElfSync balloon tip appears when a backup finishes.
 
 ## 7. Test the build
 

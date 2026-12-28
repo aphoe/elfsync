@@ -11,6 +11,12 @@ const toolBundle = path.join(toolDir, 'elfsync-decrypt.cjs');
 if (!existsSync(toolWrapper) || !existsSync(toolBundle)) {
   throw new Error('The offline decryption tool was not packaged in resources/decrypt-tool');
 }
+const trayBuildDir = path.join(path.dirname(exe), 'resources', 'build');
+for (let frame = 0; frame < 8; frame += 1) {
+  if (!existsSync(path.join(trayBuildDir, `tray-loader-${frame}.png`))) {
+    throw new Error(`Tray loader frame ${frame} was not packaged in resources/build`);
+  }
+}
 const root = await mkdtemp(path.join(tmpdir(), 'elfsync-packaged-'));
 const queueFile = path.join(root, 'queue.json');
 await writeFile(queueFile, '[]', 'utf8');

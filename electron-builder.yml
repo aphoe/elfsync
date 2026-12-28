@@ -1,4 +1,4 @@
-appId: com.elfsync.app
+appId: ElfSync
 productName: ElfSync
 copyright: Copyright © 2026 Afolabi Legunsen
 directories:
@@ -18,7 +18,7 @@ extraResources:
       - icon.ico
       - icon.png
       - tray-idle.png
-      - tray-working.png
+      - tray-loader-*.png
       - tray-paused.png
       - tray-attention.png
   - from: dist/decrypt-cli

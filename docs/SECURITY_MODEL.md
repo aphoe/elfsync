@@ -53,7 +53,7 @@ Keep the Google password, its two-step backup codes and the recovery key somewhe
 
 - The current build is Windows 10/11 x64. Electron 38 is pinned to keep Windows 10 support. There is no macOS or Linux build yet; both are planned.
 - The installer is unsigned, so Windows SmartScreen warns new users until an owner-supplied certificate is configured with `CSC_LINK` / `CSC_KEY_PASSWORD` in electron-builder. No certificate is committed. Automatic updates are built in but disabled; `ELS_ENABLE_UPDATES=1` switches them on only if packaged and a signed release exists.
-- Closing the window hides ElfSync to the Windows system tray by default. Start with Windows and Keep running in the tray can be changed in Settings. Tray status shows idle, working, paused or needs attention. Windows notifications appear for conflicts, lost Google access, stale backups and failure alerts; routine uploads only add Activity rows.
+- Closing the window hides ElfSync to the Windows system tray by default. Start with Windows and Keep running in the tray can be changed in Settings. Tray status shows idle, an animated ElfSync loader while backup or sync is running, paused or needs attention. Windows toast notifications are not shown; a single ElfSync tray balloon appears when a backup finishes, and conflicts, lost Google access, stale backups and failure alerts stay in the app's banners and Activity view.
 - Startup shows a frameless splash for at least 4 seconds before the main window opens, with a safety timer so a startup problem cannot leave only the splash visible.
 
 ## What ElfSync does not protect against

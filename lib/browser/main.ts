@@ -7,7 +7,6 @@ import { registerIpc } from './api';
 import { initializeConfig } from './config';
 import { EngineBridge } from './engine-bridge';
 import { applyLoginItemSetting } from './login-item';
-import { showOsNotification } from './notifications';
 import { AuthService } from './oauth';
 import { SecureStore } from './secure-store';
 import { TrayController } from './tray';
@@ -25,7 +24,6 @@ function applySnapshot(snapshot: EngineSnapshot): void {
 
 function sendNotify(notification: NotifyEvent): void {
   windows.sendToRenderer({ type: 'notify', data: notification });
-  showOsNotification(notification, config.testMode);
 }
 
 function sendFatalEngineNotice(message: string): void {

@@ -38,6 +38,7 @@ export function computeTrayState(snapshot: EngineSnapshot | null): TrayState {
   }
   const working =
     snapshot.queueCount > 0 ||
+    snapshot.processingFiles.length > 0 ||
     snapshot.items.some((item) => item.status === 'uploading' || item.status === 'waiting_for_connection');
   if (working) {
     return { status: 'working', label: 'Backing up changes…', tooltip: 'ElfSync — working' };

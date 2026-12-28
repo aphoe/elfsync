@@ -42,7 +42,7 @@ Suggested alt text: ElfSync Settings screen with the About ElfSync modal showing
 - Makes an encrypted Google Drive backup today using only the `drive.file` scope, with more destinations planned.
 - Supports file sync between linked computers, with automatic text merges and conflict copies for edits that cannot merge automatically.
 - Restores files with one password or recovery key on the same computer, on a new computer, or with an offline tool that needs no Google sign-in.
-- Shows per-file progress bars, ignore rules, tray status, activity history and an About ElfSync modal.
+- Shows per-file progress bars, ignore rules, an animated ElfSync tray loader while backing up or syncing, a balloon tip when a backup completes, activity history and an About ElfSync modal.
 
 ## Who is ElfSync for?
 

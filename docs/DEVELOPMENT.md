@@ -13,7 +13,7 @@ For installation steps, see [INSTALLATION.md](INSTALLATION.md). For Google OAuth
 - **Google Drive destination:** only the `drive.file` scope, PKCE loopback OAuth in the system browser, refresh token and remembered vault key protected with Electron `safeStorage`, and all Google API/REST code isolated in the Drive adapter.
 - **Restore:** browse by original path including deleted files and older versions; download to any folder; quick restore selected or everything; per-root path mapping for changed usernames or drive letters; replace, keep both or skip existing files; decrypt and hash-check in a temporary file before moving into place; summary with skipped/failed reasons and previous-version fallback.
 - **Standalone offline decryption tool:** restore one downloaded `.enc` file with `vault.json`, or a whole downloaded backup folder, with no Google sign-in.
-- **Desktop app:** setup, Files, Item detail (preview, version history, rollback, mode, ignore rules, stop protecting), per-file progress bars while files are added or uploaded, Conflicts with side-by-side merge view, Restore, Activity, Settings with an About ElfSync modal (version, license, source link), system tray with status icons and menu, Windows notifications, start with Windows, remembered password or ask every time, and a built-but-disabled updater switch.
+- **Desktop app:** setup, Files, Item detail (preview, version history, rollback, mode, ignore rules, stop protecting), per-file progress bars while files are added or uploaded, Conflicts with side-by-side merge view, Restore, Activity, Settings with an About ElfSync modal (version, license, source link), system tray with status icons and menu, an animated ElfSync loader icon while backup or sync is running, a single ElfSync tray balloon when a backup finishes (no Windows toast notifications), start with Windows, remembered password or ask every time, and a built-but-disabled updater switch.
 - **Sync mode:** two or more computers linked to the same synced item, automatic merge of different-line text edits, merge view for same-line edits, identical-change auto-close, keep-both conflict copies for binary or missing-base conflicts, edit-vs-delete conflicts, and conflict detection based on version ancestry, never clocks.
 - **Shared storage adapter boundary:** `lib/common/engine/storage/types.ts` defines the storage interface; the fake Drive and Google Drive adapters both pass the contract tests in `spec/contracts/storage-contract.ts`. Any future destination adds one adapter and passes the same contract.
 
@@ -56,7 +56,7 @@ lib/common/engine/          plain TypeScript engine (no Electron)
   storage/types.ts fake-drive.ts google-oauth.ts google-drive.ts
 lib/common/api/             shared API types used by main, preload, utility and renderer
 lib/decrypt-cli/            offline decryption CLI
-lib/browser/                Electron main process, tray, notifications, OAuth, safeStorage,
+lib/browser/                Electron main process, tray and balloon tips, OAuth, safeStorage,
   api/                      engine bridge, window manager, splash and main-process API handlers
 lib/preload_realm/          narrow contextBridge preload API and api/ implementation
 lib/utility/                engine utility-process host and api/ RPC methods
@@ -75,7 +75,7 @@ spec/helpers/               engine test harness and crash worker
 script/                     build, embed-google-client, verify, test-drive, icon and
                             packaged-smoke scripts
 assets/images/              logo.png and favicon.png
-build/                      app icons and tray icons
+build/                      app icons, tray status icons and ElfSync loader frames
 docs/                       installation, Google setup, recovery, security and development docs
 .opencode/skills/           vendored Superpowers skills
 ```
