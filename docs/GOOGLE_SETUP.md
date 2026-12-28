@@ -38,7 +38,7 @@ A malformed override file is skipped so the embedded client still works. `vault.
 
 ### GitHub Actions secret
 
-The build workflow at `.github/workflows/windows-build.yml` runs on pushes to `master` and calls `npm run verify`. It expects a **repository secret** named `GOOGLE_CLIENT_JSON`:
+The build workflow at `.github/workflows/windows-build.yml` runs when changes land on `master` (including merged pull requests), calls `npm run verify`, and publishes the installer to the GitHub Releases page automatically. It expects a **repository secret** named `GOOGLE_CLIENT_JSON`:
 
 1. Open the repository on GitHub.
 2. Go to **Settings → Secrets and variables → Actions → Secrets** (not Variables).

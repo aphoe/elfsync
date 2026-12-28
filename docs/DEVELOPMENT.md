@@ -105,7 +105,7 @@ Publishing and signing are not done in this build. `electron-updater` is include
 
 ## GitHub Actions
 
-The workflow at `.github/workflows/windows-build.yml` runs on pushes to `master` only. It installs dependencies with Node 22, writes `google-client.json` from the repository secret `GOOGLE_CLIENT_JSON`, runs `npm run verify`, and uploads the installer and blockmap as an Actions artifact. It does not create a GitHub Release. See [GOOGLE_SETUP.md](GOOGLE_SETUP.md) for the secret steps.
+The workflow at `.github/workflows/windows-build.yml` runs when changes land on `master` (for example when a pull request is merged) and can also be started from the Actions tab. It installs dependencies with Node 22, writes `google-client.json` from the repository secret `GOOGLE_CLIENT_JSON`, runs `npm run verify`, uploads the installer and blockmap as an Actions artifact, and automatically creates or updates the GitHub Release for the `package.json` version (`v1.0.1`, for example) without anyone pushing a tag manually. It needs `contents: write` workflow permission for the built-in `GITHUB_TOKEN`; bump `package.json` in the pull request when preparing a new release. See [GOOGLE_SETUP.md](GOOGLE_SETUP.md) for the secret steps.
 
 ## Tests and storage contract
 
