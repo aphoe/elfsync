@@ -31,8 +31,8 @@ function registryAdd(key: string, name: string, value: string): string[] {
 function contextMenuCommand(paths: ContextMenuPaths): string {
   const command =
     paths.isPackaged
-      ? `${quote(paths.execPath)} --backup "%1"`
-      : `${quote(paths.execPath)} ${quote(paths.appPath)} --backup "%1"`;
+      ? `${quote(paths.execPath)} --backup="%1"`
+      : `${quote(paths.execPath)} ${quote(paths.appPath)} --backup="%1"`;
   return command;
 }
 
@@ -56,14 +56,31 @@ export function buildContextMenuDeleteCommands(): string[][] {
   ];
 }
 
+function cleanPathValue(raw: string | undefined): string | null {
+  if (!raw) return null;
+  let value = raw.trim();
+  if (value.startsWith('"') && value.endsWith('"') && value.length >= 2) {
+    value = value.slice(1, -1);
+  }
+  if (!value || value.startsWith('--')) return null;
+  return value;
+}
+
 export function extractBackupPathsFromArgv(argv: readonly string[]): string[] {
   const paths: string[] = [];
   for (let index = 1; index < argv.length; index += 1) {
-    if (argv[index] !== '--backup') continue;
-    const value = argv[index + 1]?.trim();
-    if (!value || value.startsWith('--')) continue;
-    paths.push(value);
-    index += 1;
+    const arg = argv[index]!;
+    if (arg.startsWith('--backup=')) {
+      const value = cleanPathValue(arg.slice('--backup='.length));
+      if (value) paths.push(value);
+      continue;
+    }
+    if (arg !== '--backup') continue;
+    const value = cleanPathValue(argv[index + 1]);
+    if (value) {
+      paths.push(value);
+      index += 1;
+    }
   }
   return paths;
 }
