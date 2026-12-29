@@ -35,7 +35,7 @@ describe('Windows Explorer context menu integration', () => {
 
     expect(controller.apply(true)).toBe(true);
     const icon = '"C:\\Program Files\\ElfSync\\resources\\build\\icon.ico",0';
-    const command = '"C:\\Program Files\\ElfSync\\ElfSync.exe" --backup "%1"';
+    const command = '"C:\\Program Files\\ElfSync\\ElfSync.exe" --backup="%1"';
     expect(calls).toEqual([
       addValue(CONTEXT_MENU_FILE_KEY, '', 'Back up this file with ElfSync'),
       addValue(CONTEXT_MENU_FILE_KEY, 'Icon', icon),
@@ -75,7 +75,7 @@ describe('Windows Explorer context menu integration', () => {
       addValue(
         `${CONTEXT_MENU_FILE_KEY}\\command`,
         '',
-        '"C:\\electron\\electron.exe" "C:\\repo\\elfsync" --backup "%1"',
+        '"C:\\electron\\electron.exe" "C:\\repo\\elfsync" --backup="%1"',
       ),
     );
 
@@ -116,5 +116,14 @@ describe('Windows Explorer context menu integration', () => {
     expect(extractBackupPathsFromArgv(['ElfSync.exe'])).toEqual([]);
     expect(extractBackupPathsFromArgv(['ElfSync.exe', '--other', 'C:\\Work'])).toEqual([]);
     expect(extractBackupPathsFromArgv(['ElfSync.exe', '--backup'])).toEqual([]);
+    expect(
+      extractBackupPathsFromArgv([
+        'C:\\Program Files\\ElfSync\\ElfSync.exe',
+        '--backup=C:\\Temp Folder\\My File.txt',
+        '--allow-file-access-from-files',
+        '--source-app-id',
+        'C:\\Program Files\\ElfSync\\resources\\app.asar',
+      ]),
+    ).toEqual(['C:\\Temp Folder\\My File.txt']);
   });
 });

@@ -1,5 +1,7 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import { spawn } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { ElfSyncEngine } from '../../lib/common/engine/engine';
@@ -7,6 +9,7 @@ import { FakeDriveAdapter } from '../../lib/common/engine/storage/fake-drive';
 
 const PASSWORD = 'Correct horse battery 42!';
 const FAST_KDF = { opsLimit: 1, memLimitBytes: 16 * 1024 * 1024 };
+const electronPath = createRequire(import.meta.url)('electron') as string;
 
 interface E2EContext {
   root: string;
@@ -343,13 +346,45 @@ test('protects a file passed from the Explorer context menu on launch', async ()
     await app.electronApp.close();
     app = null;
 
-    app = await launch(context, {}, ['--backup', extraFile]);
+    app = await launch(context, {}, [`--backup=${extraFile}`]);
     await expect(app.page.getByTestId('files-view')).toBeVisible({ timeout: 15_000 });
     const targetCard = app.page.locator('[data-testid="items-list"] .item-card', {
       hasText: 'context-target.txt',
     });
     await expect(targetCard).toBeVisible({ timeout: 15_000 });
     await expect(targetCard).toContainText('Backed up', { timeout: 15_000 });
+
+    // A context-menu click while ElfSync is already running arrives through
+    // the single-instance channel with Chromium's switches reordered.
+    const secondFile = path.join(workspace, 'context second file.txt');
+    await writeFile(secondFile, 'second explorer target\n');
+    const child = spawn(electronPath, [path.resolve('.'), `--backup=${secondFile}`], {
+      cwd: process.cwd(),
+      env: {
+        ...process.env,
+        ELS_TEST_MODE: '1',
+        ELS_USER_DATA: context.userDataDir,
+        ELS_PROFILE_DIR: context.profileDir,
+        ELS_FAKE_DRIVE_DIR: context.fakeDriveDir,
+        ELS_DEVICE_NAME: 'E2E-PC',
+        ELS_QUIET_MS: '150',
+        ELS_TEST_KDF_FAST: '1',
+        ELS_TEST_DIALOG_QUEUE: context.queueFile,
+      },
+      stdio: 'ignore',
+    });
+    await new Promise<void>((resolve, reject) => {
+      child.once('error', reject);
+      child.once('exit', (code) => {
+        if (code === 0) resolve();
+        else reject(new Error(`Second ElfSync instance exited with code ${code}`));
+      });
+    });
+    const secondCard = app.page.locator('[data-testid="items-list"] .item-card', {
+      hasText: 'context second file.txt',
+    });
+    await expect(secondCard).toBeVisible({ timeout: 15_000 });
+    await expect(secondCard).toContainText('Backed up', { timeout: 15_000 });
   } finally {
     if (app) await app.electronApp.close().catch(() => undefined);
     await rm(root, { recursive: true, force: true, maxRetries: 8, retryDelay: 80 }).catch(() => undefined);
