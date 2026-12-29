@@ -55,6 +55,7 @@ type NumericKey = 'maxFileSizeMb' | 'versionsToKeep' | 'keepDeletedDays' | 'noti
 interface SettingsForm {
   startWithWindows: boolean;
   keepRunningInTray: boolean;
+  explorerContextMenu: boolean;
   rememberPassword: boolean;
   askPasswordOnStart: boolean;
   maxFileSizeMb: number;
@@ -68,6 +69,7 @@ function formFromSettings(settings: Settings): SettingsForm {
   return {
     startWithWindows: settings.startWithWindows,
     keepRunningInTray: settings.keepRunningInTray,
+    explorerContextMenu: settings.explorerContextMenu,
     rememberPassword: settings.rememberPassword,
     askPasswordOnStart: settings.askPasswordOnStart,
     maxFileSizeMb: Math.round((settings.maxFileSizeBytes / (1024 * 1024)) * 10) / 10,
@@ -136,6 +138,7 @@ export function SettingsView({
       const payload: Partial<Settings> = {
         startWithWindows: form.startWithWindows,
         keepRunningInTray: form.keepRunningInTray,
+        explorerContextMenu: form.explorerContextMenu,
         rememberPassword: form.rememberPassword,
         askPasswordOnStart: form.askPasswordOnStart,
         maxFileSizeBytes: Math.round(
@@ -411,6 +414,12 @@ export function SettingsView({
                 onChange={(value) => setField('keepRunningInTray', value)}
                 label="Keep running in the tray"
                 description="Closing the window hides it to the notification area instead of quitting."
+              />
+              <Toggle
+                checked={form.explorerContextMenu}
+                onChange={(value) => setField('explorerContextMenu', value)}
+                label='Show "Back up this file/folder" in the Explorer context menu'
+                description="Adds ElfSync and its logo to the right-click menu for files and folders. Choosing it opens ElfSync and protects that item in Backup mode."
               />
             </div>
             <PanelHeading

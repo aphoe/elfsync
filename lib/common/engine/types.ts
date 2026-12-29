@@ -6,6 +6,7 @@ export type ItemType = 'file' | 'folder';
 export interface Settings {
   startWithWindows: boolean;
   keepRunningInTray: boolean;
+  explorerContextMenu: boolean;
   rememberPassword: boolean;
   askPasswordOnStart: boolean;
   maxFileSizeBytes: number;
@@ -402,7 +403,8 @@ export interface NotifyEvent {
     | 'root_issue'
     | 'mass_change'
     | 'locked_file'
-    | 'restore_check';
+    | 'restore_check'
+    | 'context_menu';
   title: string;
   body: string;
 }

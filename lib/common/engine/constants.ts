@@ -11,6 +11,7 @@ export const FORMAT_VERSION = 1;
 export const DEFAULT_SETTINGS: Settings = Object.freeze({
   startWithWindows: true,
   keepRunningInTray: true,
+  explorerContextMenu: true,
   rememberPassword: true,
   askPasswordOnStart: false,
   maxFileSizeBytes: 10 * 1024 * 1024,

@@ -41,7 +41,8 @@ export function App(): ReactNode {
           event.data.kind === 'auth_lost' ||
           event.data.kind === 'root_issue' ||
           event.data.kind === 'disk_full' ||
-          event.data.kind === 'destination_full'
+          event.data.kind === 'destination_full' ||
+          event.data.kind === 'context_menu'
             ? 'error'
             : event.data.kind === 'conflict' ||
                 event.data.kind === 'mass_change' ||
