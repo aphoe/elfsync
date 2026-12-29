@@ -32,6 +32,7 @@ function emptySnapshot(): EngineSnapshot {
     settings: {
       startWithWindows: true,
       keepRunningInTray: true,
+      explorerContextMenu: true,
       rememberPassword: true,
       askPasswordOnStart: false,
       maxFileSizeBytes: 10 * 1024 * 1024,

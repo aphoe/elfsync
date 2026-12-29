@@ -84,6 +84,8 @@ These steps are written with Google Drive as the available destination today:
 
 The main window has six areas: **Files**, **Item detail**, **Conflicts**, **Restore**, **Activity** and **Settings**. Closing the window hides ElfSync to the system tray; the tray icon shows idle, an animated ElfSync loader while backup or sync is running, paused or needs-attention, and its menu has Open, Pause, Resume, Back up now and Quit. Windows toast notifications are not shown; a single ElfSync balloon tip appears when a backup finishes.
 
+ElfSync can also add **Back up this file/folder** to the Windows Explorer right-click menu with the ElfSync logo. Right-click a file or folder and choose **Back up this file with ElfSync** or **Back up this folder with ElfSync** to open ElfSync and protect it in Backup mode. The option is enabled by default and can be switched off with **Show "Back up this file/folder" in the Explorer context menu** under **Settings → Startup & tray**; disabling it removes the per-user registry entries.
+
 ## 7. Test the build
 
 Run the full local verification:

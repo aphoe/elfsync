@@ -44,9 +44,10 @@ async function waitForMainPage(electronApp: ElectronApplication): Promise<Page> 
 async function launch(
   context: Omit<E2EContext, 'electronApp' | 'page'>,
   extraEnv: Record<string, string> = {},
+  extraArgs: string[] = [],
 ): Promise<E2EContext> {
   const electronApp = await electron.launch({
-    args: [path.resolve('.')],
+    args: [path.resolve('.'), ...extraArgs],
     cwd: process.cwd(),
     env: {
       ...process.env,
@@ -317,6 +318,44 @@ test('remembers the vault key securely and asks for the password when configured
   }
 });
 
+test('protects a file passed from the Explorer context menu on launch', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'elfsync-e2e-context-menu-'));
+  const workspace = path.join(root, 'workspace');
+  const folder = path.join(workspace, 'docs');
+  await mkdir(folder, { recursive: true });
+  await writeFile(path.join(folder, 'notes.txt'), 'first version\n');
+  const extraFile = path.join(workspace, 'context-target.txt');
+  await writeFile(extraFile, 'chosen from Explorer\n');
+  const context = {
+    root,
+    workspace,
+    folder,
+    fakeDriveDir: path.join(root, 'fake-drive'),
+    profileDir: path.join(root, 'profile'),
+    userDataDir: path.join(root, 'user-data'),
+    queueFile: path.join(root, 'dialog-queue.json'),
+  };
+  let app: E2EContext | null = null;
+  try {
+    await queueDialogPath(context.queueFile, folder);
+    app = await launch(context);
+    await finishNewBackupSetup(app.page, PASSWORD);
+    await app.electronApp.close();
+    app = null;
+
+    app = await launch(context, {}, ['--backup', extraFile]);
+    await expect(app.page.getByTestId('files-view')).toBeVisible({ timeout: 15_000 });
+    const targetCard = app.page.locator('[data-testid="items-list"] .item-card', {
+      hasText: 'context-target.txt',
+    });
+    await expect(targetCard).toBeVisible({ timeout: 15_000 });
+    await expect(targetCard).toContainText('Backed up', { timeout: 15_000 });
+  } finally {
+    if (app) await app.electronApp.close().catch(() => undefined);
+    await rm(root, { recursive: true, force: true, maxRetries: 8, retryDelay: 80 }).catch(() => undefined);
+  }
+});
+
 test('ElfSync Electron app: setup, backup, restore, Sync conflict merge view and settings', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'elfsync-e2e-'));
   const workspace = path.join(root, 'workspace');
@@ -518,6 +557,11 @@ test('ElfSync Electron app: setup, backup, restore, Sync conflict merge view and
     // ----- Settings save -----
     await page.getByTestId('nav-settings').click();
     await expect(page.getByTestId('settings-view')).toBeVisible();
+    const contextMenuToggle = page.getByRole('switch', {
+      name: /Back up this file\/folder/i,
+    });
+    await expect(contextMenuToggle).toHaveAttribute('aria-checked', 'true');
+    await contextMenuToggle.click();
     await page.getByTestId('setting-max-size').fill('25');
     await page.getByTestId('save-settings').click();
     await expect(page.getByText('Settings are up to date')).toBeVisible();
@@ -541,11 +585,16 @@ test('ElfSync Electron app: setup, backup, restore, Sync conflict merge view and
     await expect(page.getByTestId('sign-out')).toBeVisible();
     const snapshot = await page.evaluate(async () => {
       const api = (window as unknown as {
-        elfsync: { invoke: (m: string, p?: unknown) => Promise<{ settings?: { maxFileSizeBytes?: number } }> };
+        elfsync: {
+          invoke: (m: string, p?: unknown) => Promise<{
+            settings?: { maxFileSizeBytes?: number; explorerContextMenu?: boolean };
+          }>;
+        };
       }).elfsync;
       return api.invoke('getSnapshot');
     });
     expect(snapshot?.settings?.maxFileSizeBytes).toBe(25 * 1024 * 1024);
+    expect(snapshot?.settings?.explorerContextMenu).toBe(false);
 
     // Activity should show the uploads, restore and conflict resolution.
     await page.getByTestId('nav-activity').click();

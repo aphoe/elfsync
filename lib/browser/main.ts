@@ -4,7 +4,11 @@ import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import type { EngineSnapshot, NotifyEvent } from '../common/engine/types';
 import { registerIpc } from './api';
-import { initializeConfig } from './config';
+import { initializeConfig, resourcePath } from './config';
+import {
+  ExplorerContextMenuController,
+  extractBackupPathsFromArgv,
+} from './context-menu';
 import { EngineBridge } from './engine-bridge';
 import { applyLoginItemSetting } from './login-item';
 import { AuthService } from './oauth';
@@ -20,6 +24,8 @@ function applySnapshot(snapshot: EngineSnapshot): void {
   windows.sendToRenderer({ type: 'snapshot', data: snapshot });
   tray.update(snapshot);
   applyLoginItemSetting(snapshot.settings.startWithWindows, config.testMode);
+  contextMenu.apply(snapshot.settings.explorerContextMenu);
+  void processPendingBackupPaths(snapshot);
 }
 
 function sendNotify(notification: NotifyEvent): void {
@@ -45,6 +51,56 @@ const engine = new EngineBridge({
 });
 
 const windows = new WindowManager({ config, getSnapshot: () => engine.snapshot });
+const contextMenu = new ExplorerContextMenuController({
+  platform: process.platform,
+  testMode: config.testMode,
+  isPackaged: app.isPackaged,
+  execPath: process.execPath,
+  appPath: app.getAppPath(),
+  iconPath: resourcePath('build/icon.ico'),
+});
+
+const pendingBackupPaths: string[] = [];
+let processingBackupPaths = false;
+
+function enqueueBackupPaths(paths: string[]): void {
+  for (const target of paths) {
+    if (target && !pendingBackupPaths.includes(target)) pendingBackupPaths.push(target);
+  }
+}
+
+async function processPendingBackupPaths(snapshot: EngineSnapshot): Promise<void> {
+  if (
+    !snapshot.configured ||
+    !snapshot.unlocked ||
+    processingBackupPaths ||
+    pendingBackupPaths.length === 0
+  ) {
+    return;
+  }
+  processingBackupPaths = true;
+  try {
+    while (pendingBackupPaths.length > 0) {
+      const target = pendingBackupPaths.shift()!;
+      try {
+        await engine.call('addItem', { path: target, mode: 'backup' });
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : 'Could not add that file or folder.';
+        windows.sendToRenderer({
+          type: 'notify',
+          data: {
+            kind: 'context_menu',
+            title: 'Could not add that file or folder',
+            body: message,
+          },
+        });
+      }
+    }
+  } finally {
+    processingBackupPaths = false;
+  }
+}
 
 function quitApp(): void {
   windows.setQuitting(true);
@@ -65,8 +121,21 @@ const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
 } else {
-  app.on('second-instance', () => {
+  enqueueBackupPaths(extractBackupPathsFromArgv(process.argv));
+
+  app.on('second-instance', (_event, commandLine) => {
     windows.showMainWindow();
+    const paths = extractBackupPathsFromArgv(commandLine);
+    if (paths.length === 0) return;
+    enqueueBackupPaths(paths);
+    if (engine.snapshot) {
+      void processPendingBackupPaths(engine.snapshot);
+    } else {
+      void engine.waitUntilReady().then(() => {
+        const snapshot = engine.snapshot;
+        if (snapshot) return processPendingBackupPaths(snapshot);
+      });
+    }
   });
 
   app.whenReady().then(async () => {
@@ -77,6 +146,12 @@ if (!gotLock) {
     registerIpc({ config, secureStore, auth, engine, windows });
     tray.create(engine.snapshot);
     engine.start();
+    void engine.waitUntilReady().then(() => {
+      const snapshot = engine.snapshot;
+      if (!snapshot) return;
+      applyLoginItemSetting(snapshot.settings.startWithWindows, config.testMode);
+      contextMenu.apply(snapshot.settings.explorerContextMenu);
+    });
     windows.showMainWindow();
 
     powerMonitor.on('resume', () => {

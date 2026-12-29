@@ -39,6 +39,7 @@ win:
   artifactName: ElfSync-Setup-${version}.${ext}
   signAndEditExecutable: true
 nsis:
+  include: packaging/elfsync-context-menu.nsh
   oneClick: false
   perMachine: false
   allowToChangeInstallationDirectory: true
